@@ -1,0 +1,14 @@
+{
+  "name": "agentdock",
+  "version": "1.0.0-beta.3",
+  "description": "AgentDock original-session messaging and versioned reviews",
+  "mcpServers": {
+    "agentdock": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/dist/cli.js",
+        "mcp"
+      ]
+    }
+  }
+}
