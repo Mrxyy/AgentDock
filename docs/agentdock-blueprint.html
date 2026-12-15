@@ -1,0 +1,863 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AgentDock · 原会话协作演示</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --ink:var(--foreground,#17203b); --sub:color-mix(in srgb,var(--ink) 76%,transparent);
+  --rule:var(--border,#dae1ed); --brand:#4853d5;
+  --paper:var(--card,#fff); --tint:var(--secondary,#f1f4fc);
+  --edge:#8995b6; --mint:#087565; --blue:#315cba; --blue-bg:#ecf2ff;
+  --amber:#934906; --amber-bg:#fff3df; --green-bg:#e0f7ef;
+  --type:var(--font-sans,-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif);
+}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--paper:var(--card,#1d2334);--ink:var(--foreground,#edf2ff);--sub:color-mix(in srgb,var(--ink) 78%,transparent);--tint:var(--secondary,#292f45);--rule:var(--border,#37415a);--brand:#a2acff;--blue:#acc4ff;--blue-bg:#24385b;--mint:#80e6c6;--green-bg:#153d38;--amber:#ffce87;--amber-bg:#473429}}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:15px/1.5 var(--type);-webkit-font-smoothing:antialiased}
+main{max-width:864px;margin:auto;container:diagram / inline-size}
+h2,p,figure{margin:0}button,summary{font:inherit;color:inherit;cursor:pointer}button{border:0;padding:0;background:none}button:focus-visible,summary:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+small{font-size:13px;color:var(--sub);display:block;font-weight:450}svg{display:block}.glyph{width:1.25em;height:1.25em;flex:none;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75}
+.title,.action,.hubtitle,.foot,.entry,.head b,.key,.entry>div,.slot-title,.client b,.title h2,.node,.steps i{display:flex;align-items:center;justify-content:center}
+.title,.foot{justify-content:space-between;gap:8px}.title{margin:5px 0 16px}.section{margin-top:34px}
+.title h2{font-size:21px;font-weight:720;letter-spacing:-.03em;gap:10px}.no{font:600 13px/1.45 ui-monospace,monospace;color:var(--brand);letter-spacing:.04em;border-bottom:2px solid currentColor}
+.tag{color:var(--sub);font-size:13px}.title small{text-align:right}
+/* Three hosts, routed over pinned, two-way traces into the same Hub. */
+.network{
+  --muted:#516280;--port:#6569de;position:relative;isolation:isolate;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 104%,#e6e8fb 0%,transparent 63%),linear-gradient(110deg,#f2f6ff 0%,#f8f9fd 50%,#eef9fa 110%);
+  border:1px solid #d8dfef;border-radius:22px;padding:30px 0 23px;color:#17213a;
+}
+.network:before{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(#7986b343 1px,transparent 1.2px) center/15px 15px;mask-image:linear-gradient(transparent 3%,black 40%,transparent 96%)}
+.clients,.steps,.head,.hubslots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center}
+.clients{margin:0 1%}.client{position:relative;border-radius:14px;justify-self:center;padding:0 8px;min-width:0}
+.client b{font-size:20px;letter-spacing:-.035em;line-height:1.25;font-weight:700;margin:12px 0 3px}
+.client small{font-size:14px;color:var(--muted)}.client:hover b,.client[aria-pressed=true] b{color:#3849bd}
+.node{margin:auto;width:58px;height:58px;box-shadow:0 1px 2px #15244520,0 5px 10px #2e45601c,0 0 0 1px #10204409,inset 0 2px 2px #ffffff50;background:white;border-radius:17px;color:white}
+.node svg{height:78%;width:78%}.node.codex{background:linear-gradient(147deg,#499cfc,#1959ce)}.node.claude{background:#fff5eb;color:#d66034}.node.agy{background:linear-gradient(#fff,#f9fffd)}.node.hubmark{background:linear-gradient(135deg,#797bfd,#4f4cde)}
+.client:hover .node,.client[aria-pressed=true] .node{box-shadow:0 0 0 5px #6476ed20,0 5px 10px #2e456025}
+.evidence{display:inline-flex;align-items:center;gap:6px;color:#136e5b;font-size:12px;font-weight:600;margin-top:5px}.evidence:before{content:'';width:6px;height:6px;background:#13a880;border-radius:50%;box-shadow:0 0 0 3px #14a57b1a}.agy .evidence{color:#925315}.agy .evidence:before{background:#db9139;box-shadow:0 0 0 3px #efaa371e}
+.traces{margin:8px 1% 0;height:68px;position:relative}.trace{width:100%;height:100%;overflow:visible;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.trace path{vector-effect:non-scaling-stroke}.trace text{font:13px var(--type)}
+.trace-tip{font-size:12px;position:absolute;top:47%;transform:translate(-50%,-50%);color:#52628a;white-space:nowrap;font-weight:550;background:#f5f7fc;padding:2px 6px;border-radius:6px}
+.trace-tip:first-of-type{left:35%}.trace-tip:last-of-type{left:65%}
+.hub{color:#fff;width:80%;margin:auto;border-radius:19px;position:relative;isolation:isolate;background:radial-gradient(ellipse at 94% 0,#424077 0%,transparent 55%),linear-gradient(120deg,#192545,#242747 72%);box-shadow:0 8px 16px -8px #131d4266,0 1px 2px #18213a50,inset 0 0 0 1px #3b456b;padding:17px 0 21px}
+.hubtitle{gap:10px;margin:0 24px 17px;padding-bottom:14px;border-bottom:1px solid #ffffff26;justify-content:flex-start}.hubtitle b{font-size:20px;letter-spacing:-.025em}.hubtitle small{margin-left:auto;color:#c9d3f5;font-size:13px}.hubtitle .glyph{color:#a7abff;width:29px;height:29px}
+.hubslots div+div{border-left:1px solid #ffffff2c}.slot-title{gap:7px;font-size:16px;letter-spacing:.01em}.slot-title .glyph{color:#aabaff;width:19px;height:19px}.hubslots small{color:#bdc9eb;font-size:13px;margin-top:4px}
+.fork{height:46px;width:100%}.entry{width:76%;margin:auto}.entry>div{width:50%;gap:8px;font-size:15px;font-weight:700;line-height:1.45}.entry .glyph{width:21px;height:21px;color:#515bc9}.entry small{color:#465775;font-size:14px}
+.caption{font-size:13px;color:var(--sub);margin:10px 0;text-align:center;line-height:1.55}
+/* The three columns stay aligned with the lifelines, even for wrapped labels. */
+.choice{display:flex;gap:4px;background:var(--tint);border-radius:14px;padding:5px}.choice button{flex:1;font-weight:620;border-radius:10px;padding:10px 0;font-size:15px}.choice small{font-size:12px;margin-top:1px}.choice button:hover{color:var(--brand)}.choice button[aria-selected=true]{background:var(--paper);color:var(--brand);box-shadow:0 1px 5px #1118341c,0 0 0 1px color-mix(in srgb,var(--brand) 30%,transparent)}
+.prompt{padding:18px 5px;font-weight:560;text-align:center}.prompt:before,.prompt:after{font:700 23px/0 Georgia,serif;color:var(--brand);vertical-align:-2px}.prompt:before{content:'“ ';}.prompt:after{content:' ”'}
+.flow{padding:24px 14px 14px;border:1px solid var(--rule);border-radius:20px;background:var(--paper)}
+.head{grid-template-columns:28% 44% 28%}.head .node{width:36px;height:36px;border-radius:11px;box-shadow:0 2px 4px #23345a16,0 0 0 1px #93a1b52e}.head b{font-size:16px;gap:6px;margin-top:7px}.head small{font-size:12px;margin-top:1px}
+.lanes{position:relative;margin:16px 0;background:linear-gradient(var(--rule),var(--rule)) 14% 0/1.5px 100% no-repeat,linear-gradient(var(--rule),var(--rule)) 50% 0/1.5px 100% no-repeat,linear-gradient(var(--rule),var(--rule)) 86% 0/1.5px 100% no-repeat}
+.lanes button{--line:var(--mint);position:relative;display:grid;align-items:center;text-align:center;line-height:1.35;font-size:14px;min-height:48px;border-radius:9px}.lanes button:hover{background:color-mix(in srgb,var(--brand) 5%,transparent)}.turn{width:72%;grid-template-columns:repeat(2,1fr);margin:auto}.turn span{position:relative;padding:5px 1px 15px}.turn em{font-style:normal;font-weight:500}.turn.reverse{--line:var(--blue)}
+.turn span:after,.turn span:before{content:'';position:absolute;bottom:7px}.turn span:after{left:0;right:0;border-bottom:2px solid var(--line)}.turn span:before{width:7px;height:7px;bottom:4px;right:1px;border:solid var(--line);border-width:2px 2px 0 0;transform:rotate(45deg)}.turn.reverse span:before{right:auto;left:1px;transform:rotate(-135deg)}
+.local{width:100%;grid-template-columns:28% 44% 28%;justify-items:center}.local span{background:var(--paper);padding:4px 7px;color:var(--sub)}.local b{display:inline-flex;align-items:center;gap:7px;font-weight:650;letter-spacing:.01em;border-radius:20px;color:var(--amber);background:var(--amber-bg);padding:6px 13px}.local i{width:7px;height:7px;border-radius:50%;background:currentColor}.local.done b{color:var(--mint);background:var(--green-bg)}
+.lanes button.next{--line:var(--edge);color:var(--sub)}.next span:after{border-bottom-style:dashed}.local.next b{border:1px dashed var(--edge);background:var(--paper);color:var(--sub)}.local.next i{background:none;border:1.5px solid var(--edge)}
+.key{gap:20px;color:var(--sub);font-size:12px}.key>span:before{content:'';display:inline-block;border-top:2px solid var(--mint);width:19px;vertical-align:4px;margin-right:6px}.key>span:last-child:before{border-top:2px dashed var(--edge)}
+.status{position:relative;background:var(--amber-bg);border-radius:12px;padding:13px 16px 13px 50px;margin-top:18px;color:var(--amber)}.status strong{display:block;font-size:16px}.status small{color:inherit;font-size:13px;margin-top:3px}.status:before{content:'!';display:grid;place-items:center;position:absolute;top:16px;left:17px;border:1.6px solid currentColor;border-radius:50%;width:18px;height:18px;font:bold 14px/1 Arial}.status.ok{color:var(--mint);background:var(--green-bg)}.status.ok:before{content:'✓'}
+.action{gap:8px;margin-top:14px;flex-wrap:wrap}.action button{padding:9px 16px;font-size:14px;border:1px solid var(--rule);border-radius:10px;font-weight:580}.action button:first-child{background:#4b50d2;color:white;border-color:transparent}.action button:hover{box-shadow:0 0 0 2px var(--edge)}.foot{margin:10px 0;color:var(--sub);font-size:13px}.foot button{color:var(--brand);white-space:nowrap}.foot small{font-size:12px}
+.steps{background:var(--tint);border-radius:18px;padding:21px 0}.steps div{position:relative}.steps div+div:before{content:'';display:block;width:calc(100% - 66px);position:absolute;right:calc(50% + 33px);height:1px;background:var(--edge);top:21px;opacity:.6}.steps div+div:after{content:'';position:absolute;right:calc(50% + 33px);top:18px;width:6px;height:6px;border:solid var(--edge);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+.steps b{font-size:16px}.steps small{font-size:13px;margin-top:4px}.steps i{width:42px;height:42px;margin:0 auto 10px;border-radius:50%;background:var(--paper);box-shadow:0 2px 5px #12245a0c;color:var(--brand)}.steps .glyph{width:22px;height:22px}
+.box{display:grid;grid-template-columns:auto 1fr;gap:9px 15px;margin:17px 0;font-size:14px;line-height:1.65}.box span{color:var(--sub)}details{font-size:13px}summary{padding:10px 0;color:var(--brand)}table{border-collapse:collapse;width:100%}th,td{padding:8px 5px;border-bottom:1px solid var(--rule);text-align:left;overflow-wrap:anywhere}
+@container diagram (max-width:620px){
+  .network{padding:18px 0;border-radius:16px}.client{padding:0}.node{width:42px;height:42px;border-radius:13px}.client b{font-size:clamp(13px,3.4cqw,17px);margin:10px 0 3px}.client small,.evidence{font-size:clamp(10px,2.55cqw,12px)}.evidence:before{width:5px;height:5px}.traces{height:51px}.trace-tip{font-size:10px;padding:2px 3px}.trace-tip:first-of-type{left:34%}.trace-tip:last-of-type{left:66%}
+  .hub{width:94%;padding:13px 0 15px;border-radius:14px}.hubtitle{margin:0 13px 12px;padding-bottom:10px;gap:6px}.hubtitle b{font-size:16px}.hubtitle small{font-size:11px}.hubtitle .glyph{width:23px;height:23px}.slot-title{font-size:13px;gap:3px}.slot-title .glyph{width:15px;height:15px}.hubslots small{font-size:11px}.fork{height:35px}.entry{width:86%}.entry>div{font-size:13px;gap:4px}.entry small{font-size:11px}.entry .glyph{width:16px;height:16px}
+  .title h2{font-size:16px;gap:7px}.no{font-size:11px}.title{margin-bottom:12px;flex-wrap:wrap}.section{margin-top:26px}.tag,.title small{font-size:11px}.caption{font-size:12px}.flow{padding:16px 5px 9px;border-radius:14px}.head b,.steps b{font-size:14px}.head small,.steps small,.key,.choice small{font-size:11px}.lanes button{font-size:12px;min-height:43px}.local span{padding:4px 1px}.local b{gap:4px;padding:5px 7px}.local i{width:5px;height:5px}.prompt{font-size:14px;padding:14px 0}.status{margin:13px 4px 0;padding:11px}.status:before{display:none}.status strong{font-size:14px}.status small{font-size:12px}.action{gap:6px}.action button{font-size:12px;padding:9px}.choice button,.box{font-size:13px}.box{grid-template-columns:80px 1fr;gap:8px}.steps{padding:16px 0}.foot small{font-size:11px}.tiny{display:none}
+}
+@container diagram (max-width:412px){.tag,.title small{display:none}.client b{letter-spacing:-.04em}.slot-title .glyph{display:none}.slot-title{font-size:12px}.hubslots small{font-size:10px}.entry .glyph{display:none}.entry small{font-size:11px}.entry>div{font-size:12px}.trace-tip:first-of-type{left:35%}.trace-tip:last-of-type{left:65%}.lanes button{font-size:11px}.head b,.steps b{font-size:12px}.hubtitle small{font-size:10px}.steps small{font-size:10px}.hubtitle b{font-size:14px}.hubtitle .glyph{width:19px;height:19px}}
+.static .action,.static .foot,.static details{display:none}
+@media print{.foot,.action,details{display:none}.network,.flow{break-inside:avoid}body{print-color-adjust:exact}}
+.scenario{width:100%;height:auto}.advanced{margin-top:20px;border-top:1px solid var(--rule)}.advanced>summary{font-size:14px;padding:15px 0}.advanced .title h2{font-size:17px}.static .advanced{display:none}
+@container diagram (max-width:480px){.scenario{width:100%}.caption{font-size:12px}.advanced>summary{font-size:12px}}
+.playback{display:flex;align-items:center;justify-content:center;gap:8px;margin:9px 0;color:var(--sub);font-size:13px;font-variant-numeric:tabular-nums}
+.playback button{padding:4px 12px;min-height:32px;background:var(--tint);border-radius:16px;font-size:14px;color:var(--ink)}
+.playback button:hover{color:var(--brand)}.static .playback{display:none}
+@media print{.playback{display:none}}
+</style></head><body><main>
+<section>
+<div class="title"><h2><span class="no">01</span>三个 Agent，一份报告</h2><span class="tag">AgentDock · 协作示意</span></div>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 590" class="scenario" role="img" aria-labelledby="studio-title studio-desc">
+<title id="studio-title">三个原会话一起复核报告</title>
+<desc id="studio-desc">Codex 圈出漏项，Claude Code 交出全量数据，反重力修改后再送审。双方确认 v7.1。</desc>
+<defs>
+  <clipPath id="frame"><rect width="1200" height="590" rx="30"/></clipPath>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#83d9ee"/><stop offset=".58" stop-color="#cff2e9"/><stop offset="1" stop-color="#fff3c0"/></linearGradient>
+  <linearGradient id="desk" x2="0" y2="1"><stop stop-color="#ffdf99"/><stop offset="1" stop-color="#f8ad69"/></linearGradient>
+  <linearGradient id="orange" x2=".15" y2="1"><stop stop-color="#ffbf71"/><stop offset="1" stop-color="#ff8651"/></linearGradient>
+  <linearGradient id="green" x2="0" y2="1"><stop stop-color="#8cecd3"/><stop offset="1" stop-color="#33c4ae"/></linearGradient>
+  <linearGradient id="blue" x2=".2" y2="1"><stop stop-color="#84caff"/><stop offset="1" stop-color="#4287ec"/></linearGradient>
+  <linearGradient id="glass" x2=".2" y2="1"><stop stop-color="#304465"/><stop offset="1" stop-color="#152940"/></linearGradient>
+  <linearGradient id="aluminum" x2=".28" y2="1"><stop stop-color="#ebf4ff"/><stop offset="1" stop-color="#99b5d9"/></linearGradient>
+  <linearGradient id="prism"><stop stop-color="#ea5443"/><stop offset=".24" stop-color="#f0a11b"/><stop offset=".45" stop-color="#2ab368"/><stop offset=".7" stop-color="#2684f8"/><stop offset="1" stop-color="#7545dd"/></linearGradient>
+  <path id="spark" d="M0-20Q2-2 17 0Q2 2 0 20Q-2 2-17 0Q-2-2 0-20Z" fill="#ffe362" stroke="#513345" stroke-width="3"/>
+  <path id="cloud" d="M0 49Q3 28 30 30C39-9 98-9 106 23Q143 11 154 40L187 49Z" fill="#ffffed"/>
+  <g id="plant" stroke="#203846" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-6 2Q-53-85-67-70C-74-40-56-13-6 2Z" fill="#209a73"/>
+    <path d="M2 2C-28-66-13-109 3-112C27-91 29-44 2 2Z" fill="#85cb68"/>
+    <path d="M5 2Q37-82 65-70C68-39 45-9 5 2Z" fill="#50b685"/>
+    <path d="M4-9 4-71M14-8 47-49M-7-6-47-47" fill="none" stroke-width="3"/>
+    <path d="M-39-2H39L32 48Q30 55 22 55H-23Q-30 55-32 48Z" fill="#ef8565"/><rect x="-44" y="-8" width="88" height="17" rx="6" fill="#ffb578"/>
+  </g>
+  <g id="eye" fill="#1f2d46" stroke="none"><ellipse rx="10" ry="17"/><circle cx="-2" cy="-8" r="3.5" fill="white"/></g>
+  <g id="key" stroke="#30405b" stroke-width="2"><rect width="19" height="15" rx="4" fill="#8d9fc5"/><rect y="-3" width="19" height="14" rx="4" fill="#fff9ed"/></g>
+  <g id="keys"><use xlink:href="#key"/><use xlink:href="#key" x="24"/><use xlink:href="#key" x="48"/><use xlink:href="#key" x="72"/><use xlink:href="#key" x="96"/></g>
+</defs>
+<g clip-path="url(#frame)" font-family="Arial,'PingFang SC','Microsoft YaHei','Hiragino Sans GB',sans-serif" stroke-linecap="round" stroke-linejoin="round" fill="#212c45">
+  <!-- Warm studio on the waterfront -->
+  <rect width="1200" height="590" fill="#ffe6af"/>
+  <rect x="104" y="-68" width="992" height="485" rx="125" fill="#e7905f" stroke="#774542" stroke-width="5"/>
+  <rect x="118" y="-55" width="964" height="457" rx="123" fill="#fff2cb" stroke="#a65c47" stroke-width="4"/>
+  <rect x="132" y="-42" width="936" height="422" rx="117" fill="url(#sky)" stroke="#725052" stroke-width="4"/>
+  <circle cx="823" cy="146" r="75" fill="#ffe28b"/><circle cx="823" cy="146" r="61" fill="#fff4a8"/>
+  <use xlink:href="#cloud" transform="translate(212 132) scale(1.3)"/><use xlink:href="#cloud" transform="translate(647 138) scale(.88)"/><use xlink:href="#cloud" transform="translate(873 183) scale(.9)"/>
+  <path d="M133 261Q207 204 338 237T552 247Q655 273 771 230T1067 231V362H133Z" fill="#9ed6bc"/>
+  <path d="M135 293H1067V380H135Z" fill="#76c5cf"/>
+  <g fill="none" stroke="#dc816b" stroke-width="6"><path d="M208 251Q327 300 391 153Q583 356 799 158Q903 306 1067 253M177 276H1054M387 313V145m9 0v168M795 314V146m9 0v168"/><path stroke-width="2.5" d="M352 214v62m69-93v93m318-72v72m24-91v91m67-83v83m24-59v59"/></g>
+  <path d="M135 309h927m-673 18h81m267-12h133m-475 32h41" stroke="#dff6e4" stroke-width="5"/>
+  <path d="M184 0h53L133 192v-72ZM570 0h119L479 368H361ZM733 0h44L568 367h-45Z" fill="#fff" opacity=".19"/>
+  <path d="M367 0v358M834 0v358" stroke="#a26554" stroke-width="18"/><path d="M367 0v358M834 0v358" stroke="#fff1cd" stroke-width="11"/>
+  <path d="M0 211H84V0M1114 0v276h86" fill="none" stroke="#f4c582" stroke-width="10"/>
+  <path d="M0 364H1200v63H0" fill="#f6bb76" stroke="#915346" stroke-width="4"/>
+  <g stroke="#885449" stroke-linejoin="round" stroke-width="4"><rect x="1124" y="237" width="30" height="116" rx="4" fill="#eb765b"/><rect x="1154" y="207" width="33" height="146" rx="5" fill="#94b9de"/><path d="M1127 251h24m7-27h25m-25 7h25" stroke="#ffeca1"/><rect x="1102" y="345" width="130" height="22" rx="5" fill="#f0a769"/></g>
+  <use xlink:href="#plant" transform="translate(31 310) scale(.96)"/>
+  <path d="M0 417Q601 390 1200 417V590H0Z" fill="url(#desk)" stroke="#714039" stroke-width="5"/>
+  <g stroke="#cb7147" stroke-width="3" opacity=".6" fill="none"><path d="M0 491q236-12 434 0t766-3M0 560q402 13 829 0t390 0M381 487l14-40m541 114 17 38M54 545h45m295 2q47-5 71 1m276 19h61M103 578h71"/></g>
+  <g fill="#aa513f" opacity=".34"><ellipse cx="205" cy="489" rx="181" ry="30"/><ellipse cx="585" cy="469" rx="247" ry="36"/><ellipse cx="966" cy="482" rx="191" ry="30"/></g>
+<g class="shot" data-speaker="Antigravity" style="display:inline">
+
+  <g stroke="#1e2b44" stroke-width="5.5">
+    <!-- Claude Code: an orange, bouncy data wrangler with studio headphones. -->
+    <path d="M117 403Q108 344 176 338L255 343Q320 346 345 432L326 459 158 467Z" fill="#e86240"/>    <path d="M122 374Q143 405 243 461L288 369Z" fill="#ffcf79"/><g transform="translate(0.00 0.00) translate(212 335) rotate(9.00) scale(1.000) translate(-212 -335)">    <g transform="rotate(-7 214 285)">
+      <path d="M183 185Q128 119 171 134L208 169Q234 115 246 138Q259 150 218 189" fill="#fe905c"/>
+      <path d="M86 289C62 129 335 108 350 274" fill="none" stroke-width="30"/>
+      <path d="M86 289C62 129 335 108 350 274" stroke="#506288" stroke-width="18" fill="none"/>
+      <path d="M104 210Q122 174 177 166" stroke="#a7b5d4" stroke-width="5" fill="none"/>
+      <rect x="308" y="247" width="58" height="89" rx="25" fill="#445475"/>
+      <path d="M102 258Q105 192 183 189L256 190Q332 194 338 259L343 304Q347 371 265 380H186Q88 378 93 298Z" fill="url(#orange)"/>
+      <path d="M104 315Q130 357 202 360L275 358Q318 356 339 323Q334 374 261 377H182Q112 376 104 315" stroke="none" fill="#ed7147"/>
+      <path d="M131 235Q143 211 179 209M195 208h12" stroke="#ffdc98" stroke-width="10" fill="none"/>
+      <path d="M164 312C159 245 280 251 305 286Q343 354 242 357Q177 358 164 312Z" fill="#ffe1ad" stroke="none"/>
+      <path d="M172 257q12-12 27-8m72-3q17-5 26 8" fill="none" stroke-width="6"/>      <use xlink:href="#eye" x="215" y="287"/><use xlink:href="#eye" x="286" y="285"/>      <ellipse cx="175" cy="304" rx="15" ry="8" stroke="none" fill="#f8816d"/><ellipse cx="309" cy="303" rx="14" ry="8" stroke="none" fill="#f8816d"/><path d="M227 312q16 13 27-2" fill="none"/>      <rect x="68" y="247" width="65" height="101" rx="27" fill="#435577"/><rect x="55" y="255" width="56" height="83" rx="23" fill="#687da7"/>
+      <g stroke="#ffd593" stroke-width="5.5"><path d="M83 278v36M68 296h30m-26-12 22 24m-22 0 22-24"/></g>
+      <path d="M87 338Q116 376 187 344" fill="none" stroke-width="6"/><rect x="173" y="332" width="37" height="22" rx="11" fill="#405174" stroke-width="4"/>
+    </g></g>    <!-- Antigravity: a mint flight helmet, a friendly visor and an editor's pencil. -->
+    <path d="M491 436Q496 325 592 335L682 334Q737 336 774 433Z" fill="#179b91"/>
+    <path d="M530 362Q614 414 699 365L671 460H543Z" fill="#c4f5dc"/>
+    <g transform="translate(0 -4.0) rotate(9.00 613 269)">
+      <path d="M525 194 492 157" fill="none" stroke-width="9"/><circle cx="486" cy="148" r="16" fill="#ffca58"/><circle cx="481" cy="143" r="5" fill="#fff1bd" stroke="none"/>
+      <rect x="457" y="237" width="60" height="90" rx="24" fill="#249a92"/><rect x="714" y="232" width="57" height="91" rx="24" fill="#249a92"/>
+      <path d="M476 277C472 195 524 151 609 151Q754 149 753 274C751 368 683 376 616 376Q476 376 476 277Z" fill="url(#green)"/>
+      <path d="M479 284Q510 356 625 353Q733 354 749 281Q738 373 617 373Q489 371 479 284Z" fill="#239f96" stroke="none"/>
+      <path d="M557 161Q604 148 658 160L681 216 542 220Z" stroke="none" fill="#fff6d8"/>
+      <path d="M596 198C609 196 606 169 616 169S624 196 637 198L634 203C620 202 621 178 616 178S611 202 598 203Z" fill="url(#prism)" stroke="none"/>
+      <path d="M504 222q8-19 31-30m-37 45 1-2" stroke="#c8fff0" stroke-width="10" fill="none"/>
+      <path d="M516 264Q526 217 589 217H659C754 218 754 340 666 341H587Q504 340 516 264Z" fill="url(#glass)" stroke="#19314b" stroke-width="6"/>
+      <path d="M539 252Q549 232 589 232H610" fill="none" stroke="#59708b" stroke-width="7"/><g transform="translate(29.00 0.00) translate(0 0) rotate(0.00) scale(1.000) translate(0 0)"><path d="M573 262v22m88-22v22" stroke="#93ffe0" stroke-width="16"/><path d="M604 295q13 4 28 0-13 31-28 0Z" fill="#afffe3" stroke="#afffe3" stroke-width="3"/>      <g fill="#ff9582" stroke="none"><ellipse cx="567" cy="301" rx="14" ry="7"/><ellipse cx="670" cy="300" rx="14" ry="7"/></g></g>      <rect x="449" y="248" width="22" height="64" rx="11" fill="#fff3d6" stroke-width="4"/><rect x="749" y="244" width="27" height="64" rx="12" fill="#fff3d6" stroke-width="4"/>
+    </g>    <!-- Codex: blue cat-eared reviewer -->
+    <path d="M827 471Q816 348 945 342C1077 322 1087 418 1087 461Z" fill="#3563b6"/>
+    <path d="M903 377 944 447 1014 375Z" fill="#fff2d3"/>
+    <g transform="rotate(8 954 276)">
+      <path d="M811 296 818 158Q818 136 838 145L906 188Q954 176 1002 185L1060 139Q1079 124 1083 149L1097 275Q1111 382 975 398C846 410 803 360 811 296Z" fill="url(#blue)"/>
+      <path d="M824 323Q863 381 962 378Q1060 380 1094 310Q1087 387 974 395Q852 404 824 323Z" stroke="none" fill="#356bc8"/>
+      <path d="M840 216 840 170 882 200M1026 198l38-37 4 60" fill="#ffb994" stroke-width="4"/>
+      <path d="M915 196q3 18 13 21m16-24q2 17 10 20m17-21 8 16" fill="none" stroke="#376aca" stroke-width="8"/>
+      <path d="M831 307Q833 235 908 235H976Q1057 238 1056 306Q1052 376 938 376Q828 373 831 307Z" fill="#fff6da" stroke-width="4.5"/>      <path d="M994 267q-10-9-22-10" fill="none" stroke-width="6"/><use xlink:href="#eye" x="966" y="290"/>      <path d="M916 308q12-6 22-1-1 10-11 11-9-2-11-10Z" fill="#1e2b44" stroke-width="2"/><path d="M912 328Q927 348 943 327" stroke-width="5" fill="none"/>      <ellipse cx="1012" cy="310" rx="16" ry="8" fill="#ffad8c" stroke="none"/>
+      <path d="m1041 307 34-6m-33 16 29 9" stroke-width="4" fill="none"/>
+    </g><path d="M539 392Q497 436 472 411" fill="none" stroke-width="48"/><path d="M539 392Q497 436 472 411" fill="none" stroke="#20ad9a" stroke-width="38"/><g transform="translate(48.00 5.00) translate(654 462) rotate(0.00) scale(1.000) translate(-654 -462)">    <g transform="rotate(7 654 462)">
+      <rect x="543" y="351" width="237" height="211" rx="16" fill="#b96b43"/>
+      <rect x="544" y="344" width="236" height="210" rx="15" fill="#eeaa5b" stroke-width="4"/>
+      <path d="M563 362H763V534H563Z" fill="#e9e3cd" stroke-width="4"/>
+      <path d="M558 359H758V527H558Z" fill="#fffdf2" stroke-width="3.5"/>
+      <path d="M610 373v-15q0-10 11-10h14q3-13 18-13t18 13h17q9 0 9 11v14Z" fill="#b6cee1" stroke-width="4"/>
+      <path d="M629 357h48" stroke="white" stroke-width="4"/>      <text x="580" y="414" font-size="36" font-weight="bold" stroke="none">v7</text>      <g stroke-width="4" fill="none"><path d="m581 436 7 6 12-13m-19 33 7 6 12-13" stroke="#119e82" stroke-width="5"/><path d="M616 437h106m-106 26h92m-92 27h64" stroke="#95a4ba" stroke-width="7"/><path d="M582 483h15v15h-15Z" stroke="#c6cadd"/></g>      <path d="M712 397h22m-11-11v22" stroke="#ffbf42" stroke-width="6"/>
+    </g><g transform="translate(767 501)"><path d="M-6-24Q-30-23-25-7Q-36 10-22 14Q-19 34 7 29Q32 24 27-3Q25-29-6-24Z" fill="#8ae5c7" stroke-width="4.5"/><path d="m-24-7 17 1m-15 18 16 1" stroke-width="3.5" fill="none"/></g></g><g transform="translate(42.00 4.00) translate(465 397) rotate(0.00) scale(1.000) translate(-465 -397)">    <path d="M477 365Q452 347 437 373Q414 418 460 442L489 437 510 393Z" fill="#20ad9a"/>
+    <g transform="translate(5 3) rotate(-42 488 421) translate(0 416) scale(1 .91) translate(0 -416)">
+      <rect x="472" y="303" width="32" height="165" rx="7" fill="#ffe170" stroke-width="4.5"/>
+      <path d="M495 331v132" stroke="#ed9238" stroke-width="10"/>
+      <path d="M472 464v-3l16 39 16-39q-7-8-16-1-7-6-16 4Z" fill="#ffefcf" stroke-width="4"/>
+      <path d="M483 487h10l-5 13Z" fill="#1e2b44" stroke-width="2"/>
+      <path d="M472 315q0-11 9-11h14q9 0 9 11v15h-32Z" fill="#ff8576" stroke-width="4"/>
+      <rect x="470" y="326" width="36" height="14" rx="3" fill="#bed9ed" stroke-width="4"/>
+    </g>
+    <path d="M452 390q17-24 32-10 7 8 3 17 14 5 11 18 11 7 4 20-23 31-52 8-19-20 2-53Z" fill="#8ae5c7"/>
+    <path d="m487 397-21 13m32 5-19 12" fill="none" stroke-width="4"/></g><g transform="translate(0.00 0.00) translate(871 290) rotate(0.00) scale(1.000) translate(-871 -290)">    <!-- Magnifying lens over one very attentive eye -->
+    <path d="m855 353-32 68" stroke-width="29" fill="none"/><path d="m855 353-32 68" stroke-width="18" fill="none" stroke="#e09543"/>
+    <circle cx="873" cy="291" r="75" fill="#ffc362"/>
+    <circle cx="873" cy="291" r="62" fill="#d6f0eb" stroke-width="4"/>
+    <path d="M817 309Q837 349 892 343L917 327Q889 363 845 343Z" fill="#b7e0e8" stroke="none"/>
+    <path d="M846 258q14-6 33 6" stroke-width="8" fill="none"/>
+    <ellipse cx="851" cy="310" rx="17" ry="25" fill="#1e2b44" stroke="none"/><circle cx="845" cy="300" r="6" fill="white" stroke="none"/>    <path d="M887 241q24 7 33 32m4 13v3" stroke="white" stroke-width="8" fill="none"/>
+    <path d="M810 264q9-22 31-34" stroke="#fff8cd" stroke-width="5" fill="none"/>
+    <path d="M836 391Q816 380 801 389q-18 9-10 26-7 9 2 19 2 23 34 24 39-1 41-34 2-28-19-33Z" fill="#81bfff"/>
+    <path d="m792 413 22 4m-18 16 19 3" fill="none" stroke-width="4"/></g>    <path d="M922 404Q912 421 887 428C854 430 833 465 862 477Q918 502 966 455L978 421Z" fill="#78baff"/>
+    <path d="M867 477q-10-19 20-30m1 35q-6-16 14-26" fill="none" stroke-width="4"/></g><g transform="translate(192 78)"><rect x="-102" y="-26" width="204" height="52" rx="26" fill="#ffefe0" stroke="#26354b" stroke-width="3.6"/><text y="9" fill="#a73d19" font-size="26" text-anchor="middle" font-weight="bold">Claude Code</text></g><g transform="translate(600 0)" text-anchor="middle" font-weight="bold">
+            <path d="M-214 16H214q49 0 49 49v4q0 48-49 48H19l-19 24-17-24H-214q-49 0-49-48v-4q0-49 49-49Z" stroke="#24314b" stroke-width="5" fill="#fffff6"/>
+            <text y="53" font-size="26" fill="#076c57">Antigravity</text>
+            <text y="96" font-size="35" fill="#202d45">Codex，帮我审一下 v7！</text></g><g transform="translate(1008 78)"><rect x="-102" y="-26" width="204" height="52" rx="26" fill="#e3f2ff" stroke="#26354b" stroke-width="3.6"/><text y="9" fill="#164cae" font-size="26" text-anchor="middle" font-weight="bold">Codex</text></g></g>
+<g class="shot" data-speaker="Codex" style="display:none">
+
+  <g stroke="#1e2b44" stroke-width="5.5">
+    <!-- Claude Code: an orange, bouncy data wrangler with studio headphones. -->
+    <path d="M117 403Q108 344 176 338L255 343Q320 346 345 432L326 459 158 467Z" fill="#e86240"/>    <path d="M122 374Q143 405 243 461L288 369Z" fill="#ffcf79"/><g transform="translate(0.00 2.00) translate(212 335) rotate(10.00) scale(1.000) translate(-212 -335)">    <g transform="rotate(-7 214 285)">
+      <path d="M183 185Q128 119 171 134L208 169Q234 115 246 138Q259 150 218 189" fill="#fe905c"/>
+      <path d="M86 289C62 129 335 108 350 274" fill="none" stroke-width="30"/>
+      <path d="M86 289C62 129 335 108 350 274" stroke="#506288" stroke-width="18" fill="none"/>
+      <path d="M104 210Q122 174 177 166" stroke="#a7b5d4" stroke-width="5" fill="none"/>
+      <rect x="308" y="247" width="58" height="89" rx="25" fill="#445475"/>
+      <path d="M102 258Q105 192 183 189L256 190Q332 194 338 259L343 304Q347 371 265 380H186Q88 378 93 298Z" fill="url(#orange)"/>
+      <path d="M104 315Q130 357 202 360L275 358Q318 356 339 323Q334 374 261 377H182Q112 376 104 315" stroke="none" fill="#ed7147"/>
+      <path d="M131 235Q143 211 179 209M195 208h12" stroke="#ffdc98" stroke-width="10" fill="none"/>
+      <path d="M164 312C159 245 280 251 305 286Q343 354 242 357Q177 358 164 312Z" fill="#ffe1ad" stroke="none"/>
+      <path d="M172 257q12-12 27-8m72-3q17-5 26 8" fill="none" stroke-width="6"/>      <use xlink:href="#eye" x="215" y="287"/><use xlink:href="#eye" x="286" y="285"/>      <ellipse cx="175" cy="304" rx="15" ry="8" stroke="none" fill="#f8816d"/><ellipse cx="309" cy="303" rx="14" ry="8" stroke="none" fill="#f8816d"/><path d="M227 312q16 13 27-2" fill="none"/>      <rect x="68" y="247" width="65" height="101" rx="27" fill="#435577"/><rect x="55" y="255" width="56" height="83" rx="23" fill="#687da7"/>
+      <g stroke="#ffd593" stroke-width="5.5"><path d="M83 278v36M68 296h30m-26-12 22 24m-22 0 22-24"/></g>
+      <path d="M87 338Q116 376 187 344" fill="none" stroke-width="6"/><rect x="173" y="332" width="37" height="22" rx="11" fill="#405174" stroke-width="4"/>
+    </g></g>    <!-- Antigravity: a mint flight helmet, a friendly visor and an editor's pencil. -->
+    <path d="M491 436Q496 325 592 335L682 334Q737 336 774 433Z" fill="#179b91"/>
+    <path d="M530 362Q614 414 699 365L671 460H543Z" fill="#c4f5dc"/>
+    <g transform="translate(0 6.0) rotate(11.00 613 269)">
+      <path d="M525 194 492 157" fill="none" stroke-width="9"/><circle cx="486" cy="148" r="16" fill="#ffca58"/><circle cx="481" cy="143" r="5" fill="#fff1bd" stroke="none"/>
+      <rect x="457" y="237" width="60" height="90" rx="24" fill="#249a92"/><rect x="714" y="232" width="57" height="91" rx="24" fill="#249a92"/>
+      <path d="M476 277C472 195 524 151 609 151Q754 149 753 274C751 368 683 376 616 376Q476 376 476 277Z" fill="url(#green)"/>
+      <path d="M479 284Q510 356 625 353Q733 354 749 281Q738 373 617 373Q489 371 479 284Z" fill="#239f96" stroke="none"/>
+      <path d="M557 161Q604 148 658 160L681 216 542 220Z" stroke="none" fill="#fff6d8"/>
+      <path d="M596 198C609 196 606 169 616 169S624 196 637 198L634 203C620 202 621 178 616 178S611 202 598 203Z" fill="url(#prism)" stroke="none"/>
+      <path d="M504 222q8-19 31-30m-37 45 1-2" stroke="#c8fff0" stroke-width="10" fill="none"/>
+      <path d="M516 264Q526 217 589 217H659C754 218 754 340 666 341H587Q504 340 516 264Z" fill="url(#glass)" stroke="#19314b" stroke-width="6"/>
+      <path d="M539 252Q549 232 589 232H610" fill="none" stroke="#59708b" stroke-width="7"/><g transform="translate(30.00 0.00) translate(0 0) rotate(0.00) scale(1.000) translate(0 0)"><path d="M573 262v22m88-22v22" stroke="#93ffe0" stroke-width="16"/><path d="M608 303q11-13 21 0" stroke="#afffe3" fill="none"/>      <g fill="#ff9582" stroke="none"><ellipse cx="567" cy="301" rx="14" ry="7"/><ellipse cx="670" cy="300" rx="14" ry="7"/></g></g>      <rect x="449" y="248" width="22" height="64" rx="11" fill="#fff3d6" stroke-width="4"/><rect x="749" y="244" width="27" height="64" rx="12" fill="#fff3d6" stroke-width="4"/>
+    </g>    <!-- Codex: blue cat-eared reviewer -->
+    <path d="M827 471Q816 348 945 342C1077 322 1087 418 1087 461Z" fill="#3563b6"/>
+    <path d="M903 377 944 447 1014 375Z" fill="#fff2d3"/>
+    <g transform="rotate(8 954 276)">
+      <path d="M811 296 818 158Q818 136 838 145L906 188Q954 176 1002 185L1060 139Q1079 124 1083 149L1097 275Q1111 382 975 398C846 410 803 360 811 296Z" fill="url(#blue)"/>
+      <path d="M824 323Q863 381 962 378Q1060 380 1094 310Q1087 387 974 395Q852 404 824 323Z" stroke="none" fill="#356bc8"/>
+      <path d="M840 216 840 170 882 200M1026 198l38-37 4 60" fill="#ffb994" stroke-width="4"/>
+      <path d="M915 196q3 18 13 21m16-24q2 17 10 20m17-21 8 16" fill="none" stroke="#376aca" stroke-width="8"/>
+      <path d="M831 307Q833 235 908 235H976Q1057 238 1056 306Q1052 376 938 376Q828 373 831 307Z" fill="#fff6da" stroke-width="4.5"/>      <path d="M994 267q-10-9-22-10" fill="none" stroke-width="6"/><use xlink:href="#eye" x="966" y="290"/>      <path d="M916 308q12-6 22-1-1 10-11 11-9-2-11-10Z" fill="#1e2b44" stroke-width="2"/><path d="M919 337Q927 326 937 337" stroke-width="5" fill="none"/>      <ellipse cx="1012" cy="310" rx="16" ry="8" fill="#ffad8c" stroke="none"/>
+      <path d="m1041 307 34-6m-33 16 29 9" stroke-width="4" fill="none"/>
+    </g>    <path d="M1103 166l18-24m-5 45 27-7m-21 30 19 6" stroke="#28344c" stroke-width="6"/><path d="M539 392Q497 436 472 411" fill="none" stroke-width="48"/><path d="M539 392Q497 436 472 411" fill="none" stroke="#20ad9a" stroke-width="38"/><g transform="translate(129.00 -29.00) translate(654 462) rotate(-15.00) scale(1.000) translate(-654 -462)">    <g transform="rotate(7 654 462)">
+      <rect x="543" y="351" width="237" height="211" rx="16" fill="#b96b43"/>
+      <rect x="544" y="344" width="236" height="210" rx="15" fill="#eeaa5b" stroke-width="4"/>
+      <path d="M563 362H763V534H563Z" fill="#e9e3cd" stroke-width="4"/>
+      <path d="M558 359H758V527H558Z" fill="#fffdf2" stroke-width="3.5"/>
+      <path d="M610 373v-15q0-10 11-10h14q3-13 18-13t18 13h17q9 0 9 11v14Z" fill="#b6cee1" stroke-width="4"/>
+      <path d="M629 357h48" stroke="white" stroke-width="4"/>      <text x="580" y="414" font-size="36" font-weight="bold" stroke="none">v7</text>      <g stroke-width="4" fill="none"><path d="m581 436 7 6 12-13m-19 33 7 6 12-13" stroke="#119e82" stroke-width="5"/><path d="M616 437h106m-106 26h92m-92 27h64" stroke="#95a4ba" stroke-width="7"/>      <path d="M582 483h15v15h-15Z" stroke="#ee634b"/><path d="M566 489Q568 474 591 474C624 475 611 510 583 506Q566 503 567 486" stroke="#ee634b"/></g>      <path d="M712 397h22m-11-11v22" stroke="#ffbf42" stroke-width="6"/>
+    </g><g transform="translate(767 501)"><path d="M-6-24Q-30-23-25-7Q-36 10-22 14Q-19 34 7 29Q32 24 27-3Q25-29-6-24Z" fill="#8ae5c7" stroke-width="4.5"/><path d="m-24-7 17 1m-15 18 16 1" stroke-width="3.5" fill="none"/></g></g><g transform="translate(0.00 3.00) translate(465 397) rotate(5.00) scale(1.000) translate(-465 -397)">    <path d="M477 365Q452 347 437 373Q414 418 460 442L489 437 510 393Z" fill="#20ad9a"/>
+    <g transform="translate(5 3) rotate(-42 488 421) translate(0 416) scale(1 .91) translate(0 -416)">
+      <rect x="472" y="303" width="32" height="165" rx="7" fill="#ffe170" stroke-width="4.5"/>
+      <path d="M495 331v132" stroke="#ed9238" stroke-width="10"/>
+      <path d="M472 464v-3l16 39 16-39q-7-8-16-1-7-6-16 4Z" fill="#ffefcf" stroke-width="4"/>
+      <path d="M483 487h10l-5 13Z" fill="#1e2b44" stroke-width="2"/>
+      <path d="M472 315q0-11 9-11h14q9 0 9 11v15h-32Z" fill="#ff8576" stroke-width="4"/>
+      <rect x="470" y="326" width="36" height="14" rx="3" fill="#bed9ed" stroke-width="4"/>
+    </g>
+    <path d="M452 390q17-24 32-10 7 8 3 17 14 5 11 18 11 7 4 20-23 31-52 8-19-20 2-53Z" fill="#8ae5c7"/>
+    <path d="m487 397-21 13m32 5-19 12" fill="none" stroke-width="4"/></g><g transform="translate(21.00 11.00) translate(871 290) rotate(-4.00) scale(1.000) translate(-871 -290)">    <!-- Magnifying lens over one very attentive eye -->
+    <path d="m855 353-32 68" stroke-width="29" fill="none"/><path d="m855 353-32 68" stroke-width="18" fill="none" stroke="#e09543"/>
+    <circle cx="873" cy="291" r="75" fill="#ffc362"/>
+    <circle cx="873" cy="291" r="62" fill="#d6f0eb" stroke-width="4"/>
+    <path d="M817 309Q837 349 892 343L917 327Q889 363 845 343Z" fill="#b7e0e8" stroke="none"/>
+    <path d="M846 258q14-6 33 6" stroke-width="8" fill="none"/>
+    <ellipse cx="851" cy="310" rx="17" ry="25" fill="#1e2b44" stroke="none"/><circle cx="845" cy="300" r="6" fill="white" stroke="none"/>    <path d="M887 241q24 7 33 32m4 13v3" stroke="white" stroke-width="8" fill="none"/>
+    <path d="M810 264q9-22 31-34" stroke="#fff8cd" stroke-width="5" fill="none"/>
+    <path d="M836 391Q816 380 801 389q-18 9-10 26-7 9 2 19 2 23 34 24 39-1 41-34 2-28-19-33Z" fill="#81bfff"/>
+    <path d="m792 413 22 4m-18 16 19 3" fill="none" stroke-width="4"/></g>    <path d="M922 404Q912 421 887 428C854 430 833 465 862 477Q918 502 966 455L978 421Z" fill="#78baff"/>
+    <path d="M867 477q-10-19 20-30m1 35q-6-16 14-26" fill="none" stroke-width="4"/></g><g transform="translate(192 78)"><rect x="-102" y="-26" width="204" height="52" rx="26" fill="#ffefe0" stroke="#26354b" stroke-width="3.6"/><text y="9" fill="#a73d19" font-size="26" text-anchor="middle" font-weight="bold">Claude Code</text></g><g transform="translate(565 78)"><rect x="-102" y="-26" width="204" height="52" rx="26" fill="#e2fff2" stroke="#26354b" stroke-width="3.6"/><text y="9" fill="#076c57" font-size="26" text-anchor="middle" font-weight="bold">Antigravity</text></g><g transform="translate(940 0)" text-anchor="middle" font-weight="bold">
+            <path d="M-188 16H188q49 0 49 49v4q0 48-49 48H87l-19 24-17-24H-188q-49 0-49-48v-4q0-49 49-49Z" stroke="#24314b" stroke-width="5" fill="#fffff6"/>
+            <text y="53" font-size="26" fill="#164cae">Codex</text>
+            <text y="96" font-size="35" fill="#202d45">第三项少了一行！</text></g></g>
+<g class="shot" data-speaker="Antigravity" style="display:none">
+
+  <g stroke="#1e2b44" stroke-width="5.5">
+    <!-- Claude Code: an orange, bouncy data wrangler with studio headphones. -->
+    <path d="M117 403Q108 344 176 338L255 343Q320 346 345 432L326 459 158 467Z" fill="#e86240"/>    <path d="M122 374Q143 405 243 461L288 369Z" fill="#ffcf79"/><g transform="translate(0.00 9.00) translate(212 335) rotate(14.00) scale(1.000) translate(-212 -335)">    <g transform="rotate(-7 214 285)">
+      <path d="M183 185Q128 119 171 134L208 169Q234 115 246 138Q259 150 218 189" fill="#fe905c"/>
+      <path d="M86 289C62 129 335 108 350 274" fill="none" stroke-width="30"/>
+      <path d="M86 289C62 129 335 108 350 274" stroke="#506288" stroke-width="18" fill="none"/>
+      <path d="M104 210Q122 174 177 166" stroke="#a7b5d4" stroke-width="5" fill="none"/>
+      <rect x="308" y="247" width="58" height="89" rx="25" fill="#445475"/>
+      <path d="M102 258Q105 192 183 189L256 190Q332 194 338 259L343 304Q347 371 265 380H186Q88 378 93 298Z" fill="url(#orange)"/>
+      <path d="M104 315Q130 357 202 360L275 358Q318 356 339 323Q334 374 261 377H182Q112 376 104 315" stroke="none" fill="#ed7147"/>
+      <path d="M131 235Q143 211 179 209M195 208h12" stroke="#ffdc98" stroke-width="10" fill="none"/>
+      <path d="M164 312C159 245 280 251 305 286Q343 354 242 357Q177 358 164 312Z" fill="#ffe1ad" stroke="none"/>
+      <path d="M172 257q12-12 27-8m72-3q17-5 26 8" fill="none" stroke-width="6"/>      <use xlink:href="#eye" x="215" y="287"/><use xlink:href="#eye" x="286" y="285"/>      <ellipse cx="175" cy="304" rx="15" ry="8" stroke="none" fill="#f8816d"/><ellipse cx="309" cy="303" rx="14" ry="8" stroke="none" fill="#f8816d"/><path d="M227 312q16 13 27-2" fill="none"/>      <rect x="68" y="247" width="65" height="101" rx="27" fill="#435577"/><rect x="55" y="255" width="56" height="83" rx="23" fill="#687da7"/>
+      <g stroke="#ffd593" stroke-width="5.5"><path d="M83 278v36M68 296h30m-26-12 22 24m-22 0 22-24"/></g>
+      <path d="M87 338Q116 376 187 344" fill="none" stroke-width="6"/><rect x="173" y="332" width="37" height="22" rx="11" fill="#405174" stroke-width="4"/>
+    </g></g>    <!-- Antigravity: a mint flight helmet, a friendly visor and an editor's pencil. -->
+    <path d="M491 436Q496 325 592 335L682 334Q737 336 774 433Z" fill="#179b91"/>
+    <path d="M530 362Q614 414 699 365L671 460H543Z" fill="#c4f5dc"/>
+    <g transform="translate(0 -1.0) rotate(-8.00 613 269)">
+      <path d="M525 194 492 157" fill="none" stroke-width="9"/><circle cx="486" cy="148" r="16" fill="#ffca58"/><circle cx="481" cy="143" r="5" fill="#fff1bd" stroke="none"/>
+      <rect x="457" y="237" width="60" height="90" rx="24" fill="#249a92"/><rect x="714" y="232" width="57" height="91" rx="24" fill="#249a92"/>
+      <path d="M476 277C472 195 524 151 609 151Q754 149 753 274C751 368 683 376 616 376Q476 376 476 277Z" fill="url(#green)"/>
+      <path d="M479 284Q510 356 625 353Q733 354 749 281Q738 373 617 373Q489 371 479 284Z" fill="#239f96" stroke="none"/>
+      <path d="M557 161Q604 148 658 160L681 216 542 220Z" stroke="none" fill="#fff6d8"/>
+      <path d="M596 198C609 196 606 169 616 169S624 196 637 198L634 203C620 202 621 178 616 178S611 202 598 203Z" fill="url(#prism)" stroke="none"/>
+      <path d="M504 222q8-19 31-30m-37 45 1-2" stroke="#c8fff0" stroke-width="10" fill="none"/>
+      <path d="M516 264Q526 217 589 217H659C754 218 754 340 666 341H587Q504 340 516 264Z" fill="url(#glass)" stroke="#19314b" stroke-width="6"/>
+      <path d="M539 252Q549 232 589 232H610" fill="none" stroke="#59708b" stroke-width="7"/><g transform="translate(-32.00 0.00) translate(0 0) rotate(0.00) scale(1.000) translate(0 0)"><path d="M573 262v22m88-22v22" stroke="#93ffe0" stroke-width="16"/><path d="M604 295q13 4 28 0-13 31-28 0Z" fill="#afffe3" stroke="#afffe3" stroke-width="3"/>      <g fill="#ff9582" stroke="none"><ellipse cx="567" cy="301" rx="14" ry="7"/><ellipse cx="670" cy="300" rx="14" ry="7"/></g></g>      <rect x="449" y="248" width="22" height="64" rx="11" fill="#fff3d6" stroke-width="4"/><rect x="749" y="244" width="27" height="64" rx="12" fill="#fff3d6" stroke-width="4"/>
+    </g>    <!-- Codex: blue cat-eared reviewer -->
+    <path d="M827 471Q816 348 945 342C1077 322 1087 418 1087 461Z" fill="#3563b6"/>
+    <path d="M903 377 944 447 1014 375Z" fill="#fff2d3"/>
+    <g transform="rotate(8 954 276)">
+      <path d="M811 296 818 158Q818 136 838 145L906 188Q954 176 1002 185L1060 139Q1079 124 1083 149L1097 275Q1111 382 975 398C846 410 803 360 811 296Z" fill="url(#blue)"/>
+      <path d="M824 323Q863 381 962 378Q1060 380 1094 310Q1087 387 974 395Q852 404 824 323Z" stroke="none" fill="#356bc8"/>
+      <path d="M840 216 840 170 882 200M1026 198l38-37 4 60" fill="#ffb994" stroke-width="4"/>
+      <path d="M915 196q3 18 13 21m16-24q2 17 10 20m17-21 8 16" fill="none" stroke="#376aca" stroke-width="8"/>
+      <path d="M831 307Q833 235 908 235H976Q1057 238 1056 306Q1052 376 938 376Q828 373 831 307Z" fill="#fff6da" stroke-width="4.5"/>      <path d="M994 267q-10-9-22-10" fill="none" stroke-width="6"/><use xlink:href="#eye" x="966" y="290"/>      <path d="M916 308q12-6 22-1-1 10-11 11-9-2-11-10Z" fill="#1e2b44" stroke-width="2"/><path d="M912 328Q927 348 943 327" stroke-width="5" fill="none"/>      <ellipse cx="1012" cy="310" rx="16" ry="8" fill="#ffad8c" stroke="none"/>
+      <path d="m1041 307 34-6m-33 16 29 9" stroke-width="4" fill="none"/>
+    </g><path d="M539 392Q497 436 472 411" fill="none" stroke-width="48"/><path d="M539 392Q497 436 472 411" fill="none" stroke="#20ad9a" stroke-width="38"/><g transform="translate(-41.00 7.00) translate(654 462) rotate(-12.00) scale(1.000) translate(-654 -462)">    <g transform="rotate(7 654 462)">
+      <rect x="543" y="351" width="237" height="211" rx="16" fill="#b96b43"/>
+      <rect x="544" y="344" width="236" height="210" rx="15" fill="#eeaa5b" stroke-width="4"/>
+      <path d="M563 362H763V534H563Z" fill="#e9e3cd" stroke-width="4"/>
+      <path d="M558 359H758V527H558Z" fill="#fffdf2" stroke-width="3.5"/>
+      <path d="M610 373v-15q0-10 11-10h14q3-13 18-13t18 13h17q9 0 9 11v14Z" fill="#b6cee1" stroke-width="4"/>
+      <path d="M629 357h48" stroke="white" stroke-width="4"/>      <text x="580" y="414" font-size="36" font-weight="bold" stroke="none">v7</text>      <g stroke-width="4" fill="none"><path d="m581 436 7 6 12-13m-19 33 7 6 12-13" stroke="#119e82" stroke-width="5"/><path d="M616 437h106m-106 26h92m-92 27h64" stroke="#95a4ba" stroke-width="7"/>      <path d="M582 483h15v15h-15Z" stroke="#ee634b"/><path d="M566 489Q568 474 591 474C624 475 611 510 583 506Q566 503 567 486" stroke="#ee634b"/></g>      <path d="M712 397h22m-11-11v22" stroke="#ffbf42" stroke-width="6"/>
+    </g><g transform="translate(767 501)"><path d="M-6-24Q-30-23-25-7Q-36 10-22 14Q-19 34 7 29Q32 24 27-3Q25-29-6-24Z" fill="#8ae5c7" stroke-width="4.5"/><path d="m-24-7 17 1m-15 18 16 1" stroke-width="3.5" fill="none"/></g></g><g transform="translate(-12.00 2.00) translate(465 397) rotate(7.00) scale(1.000) translate(-465 -397)">    <path d="M477 365Q452 347 437 373Q414 418 460 442L489 437 510 393Z" fill="#20ad9a"/>
+    <g transform="translate(5 3) rotate(-42 488 421) translate(0 416) scale(1 .91) translate(0 -416)">
+      <rect x="472" y="303" width="32" height="165" rx="7" fill="#ffe170" stroke-width="4.5"/>
+      <path d="M495 331v132" stroke="#ed9238" stroke-width="10"/>
+      <path d="M472 464v-3l16 39 16-39q-7-8-16-1-7-6-16 4Z" fill="#ffefcf" stroke-width="4"/>
+      <path d="M483 487h10l-5 13Z" fill="#1e2b44" stroke-width="2"/>
+      <path d="M472 315q0-11 9-11h14q9 0 9 11v15h-32Z" fill="#ff8576" stroke-width="4"/>
+      <rect x="470" y="326" width="36" height="14" rx="3" fill="#bed9ed" stroke-width="4"/>
+    </g>
+    <path d="M452 390q17-24 32-10 7 8 3 17 14 5 11 18 11 7 4 20-23 31-52 8-19-20 2-53Z" fill="#8ae5c7"/>
+    <path d="m487 397-21 13m32 5-19 12" fill="none" stroke-width="4"/></g><g transform="translate(1.00 0.00) translate(871 290) rotate(1.00) scale(1.000) translate(-871 -290)">    <!-- Magnifying lens over one very attentive eye -->
+    <path d="m855 353-32 68" stroke-width="29" fill="none"/><path d="m855 353-32 68" stroke-width="18" fill="none" stroke="#e09543"/>
+    <circle cx="873" cy="291" r="75" fill="#ffc362"/>
+    <circle cx="873" cy="291" r="62" fill="#d6f0eb" stroke-width="4"/>
+    <path d="M817 309Q837 349 892 343L917 327Q889 363 845 343Z" fill="#b7e0e8" stroke="none"/>
+    <path d="M846 258q14-6 33 6" stroke-width="8" fill="none"/>
+    <ellipse cx="851" cy="310" rx="17" ry="25" fill="#1e2b44" stroke="none"/><circle cx="845" cy="300" r="6" fill="white" stroke="none"/>    <path d="M887 241q24 7 33 32m4 13v3" stroke="white" stroke-width="8" fill="none"/>
+    <path d="M810 264q9-22 31-34" stroke="#fff8cd" stroke-width="5" fill="none"/>
+    <path d="M836 391Q816 380 801 389q-18 9-10 26-7 9 2 19 2 23 34 24 39-1 41-34 2-28-19-33Z" fill="#81bfff"/>
+    <path d="m792 413 22 4m-18 16 19 3" fill="none" stroke-width="4"/></g>    <path d="M922 404Q912 421 887 428C854 430 833 465 862 477Q918 502 966 455L978 421Z" fill="#78baff"/>
+    <path d="M867 477q-10-19 20-30m1 35q-6-16 14-26" fill="none" stroke-width="4"/></g><g transform="translate(192 78)"><rect x="-102" y="-26" width="204" height="52" rx="26" fill="#ffefe0" stroke="#26354b" stroke-width="3.6"/><text y="9" fill="#a73d19" font-size="26" text-anchor="middle" font-weight="bold">Claude Code</text></g><g transform="translate(600 0)" text-anchor="middle" font-weight="bold">
+            <path d="M-214 16H214q49 0 49 49v4q0 48-49 48H19l-19 24-17-24H-214q-49 0-49-48v-4q0-49 49-49Z" stroke="#24314b" stroke-width="5" fill="#fffff6"/>
+            <text y="53" font-size="26" fill="#076c57">Antigravity</text>
+            <text y="96" font-size="35" fill="#202d45">Claude，第三项跑全量！</text></g><g transform="translate(1008 78)"><rect x="-102" y="-26" width="204" height="52" rx="26" fill="#e3f2ff" stroke="#26354b" stroke-width="3.6"/><text y="9" fill="#164cae" font-size="26" text-anchor="middle" font-weight="bold">Codex</text></g></g>
+<g class="shot" data-speaker="Claude Code" style="display:none">
+
+  <g stroke="#1e2b44" stroke-width="5.5">
+    <!-- Claude Code: an orange, bouncy data wrangler with studio headphones. -->
+    <path d="M117 403Q108 344 176 338L255 343Q320 346 345 432L326 459 158 467Z" fill="#e86240"/>    <path d="M122 374Q143 405 243 461L288 369Z" fill="#ffcf79"/><g transform="translate(0.00 -9.00) translate(212 335) rotate(-1.00) scale(1.000) translate(-212 -335)">    <g transform="rotate(-7 214 285)">
+      <path d="M183 185Q128 119 171 134L208 169Q234 115 246 138Q259 150 218 189" fill="#fe905c"/>
+      <path d="M86 289C62 129 335 108 350 274" fill="none" stroke-width="30"/>
+      <path d="M86 289C62 129 335 108 350 274" stroke="#506288" stroke-width="18" fill="none"/>
+      <path d="M104 210Q122 174 177 166" stroke="#a7b5d4" stroke-width="5" fill="none"/>
+      <rect x="308" y="247" width="58" height="89" rx="25" fill="#445475"/>
+      <path d="M102 258Q105 192 183 189L256 190Q332 194 338 259L343 304Q347 371 265 380H186Q88 378 93 298Z" fill="url(#orange)"/>
+      <path d="M104 315Q130 357 202 360L275 358Q318 356 339 323Q334 374 261 377H182Q112 376 104 315" stroke="none" fill="#ed7147"/>
+      <path d="M131 235Q143 211 179 209M195 208h12" stroke="#ffdc98" stroke-width="10" fill="none"/>
+      <path d="M164 312C159 245 280 251 305 286Q343 354 242 357Q177 358 164 312Z" fill="#ffe1ad" stroke="none"/>
+      <path d="M172 257q12-12 27-8m72-3q17-5 26 8" fill="none" stroke-width="6"/>      <use xlink:href="#eye" x="215" y="287"/><path d="M272 278 291 287 270 295" stroke-width="7" fill="none"/>      <ellipse cx="175" cy="304" rx="15" ry="8" stroke="none" fill="#f8816d"/><ellipse cx="309" cy="303" rx="14" ry="8" stroke="none" fill="#f8816d"/>      <path d="M220 309Q239 318 260 307Q247 353 220 309Z" fill="#a3444e" stroke-width="4.5"/><path d="M231 323Q240 314 251 321Q243 334 231 323" fill="#ff8b83" stroke="none"/>      <rect x="68" y="247" width="65" height="101" rx="27" fill="#435577"/><rect x="55" y="255" width="56" height="83" rx="23" fill="#687da7"/>
+      <g stroke="#ffd593" stroke-width="5.5"><path d="M83 278v36M68 296h30m-26-12 22 24m-22 0 22-24"/></g>
+      <path d="M87 338Q116 376 187 344" fill="none" stroke-width="6"/><rect x="173" y="332" width="37" height="22" rx="11" fill="#405174" stroke-width="4"/>
+    </g></g>    <!-- Antigravity: a mint flight helmet, a friendly visor and an editor's pencil. -->
+    <path d="M491 436Q496 325 592 335L682 334Q737 336 774 433Z" fill="#179b91"/>
+    <path d="M530 362Q614 414 699 365L671 460H543Z" fill="#c4f5dc"/>
+    <g transform="translate(0 4.0) rotate(-10.00 613 269)">
+      <path d="M525 194 492 157" fill="none" stroke-width="9"/><circle cx="486" cy="148" r="16" fill="#ffca58"/><circle cx="481" cy="143" r="5" fill="#fff1bd" stroke="none"/>
+      <rect x="457" y="237" width="60" height="90" rx="24" fill="#249a92"/><rect x="714" y="232" width="57" height="91" rx="24" fill="#249a92"/>
+      <path d="M476 277C472 195 524 151 609 151Q754 149 753 274C751 368 683 376 616 376Q476 376 476 277Z" fill="url(#green)"/>
+      <path d="M479 284Q510 356 625 353Q733 354 749 281Q738 373 617 373Q489 371 479 284Z" fill="#239f96" stroke="none"/>
+      <path d="M557 161Q604 148 658 160L681 216 542 220Z" stroke="none" fill="#fff6d8"/>
+      <path d="M596 198C609 196 606 169 616 169S624 196 637 198L634 203C620 202 621 178 616 178S611 202 598 203Z" fill="url(#prism)" stroke="none"/>
+      <path d="M504 222q8-19 31-30m-37 45 1-2" stroke="#c8fff0" stroke-width="10" fill="none"/>
+      <path d="M516 264Q526 217 589 217H659C754 218 754 340 666 341H587Q504 340 516 264Z" fill="url(#glass)" stroke="#19314b" stroke-width="6"/>
+      <path d="M539 252Q549 232 589 232H610" fill="none" stroke="#59708b" stroke-width="7"/><g transform="translate(-32.00 0.00) translate(0 0) rotate(0.00) scale(1.000) translate(0 0)"><path d="M573 262v22m88-22v22" stroke="#93ffe0" stroke-width="16"/>      <path d="M607 295q14 19 29 0" fill="none" stroke="#afffe3" stroke-width="6"/>      <g fill="#ff9582" stroke="none"><ellipse cx="567" cy="301" rx="14" ry="7"/><ellipse cx="670" cy="300" rx="14" ry="7"/></g></g>      <rect x="449" y="248" width="22" height="64" rx="11" fill="#fff3d6" stroke-width="4"/><rect x="749" y="244" width="27" height="64" rx="12" fill="#fff3d6" stroke-width="4"/>
+    </g>    <!-- Codex: blue cat-eared reviewer -->
+    <path d="M827 471Q816 348 945 342C1077 322 1087 418 1087 461Z" fill="#3563b6"/>
+    <path d="M903 377 944 447 1014 375Z" fill="#fff2d3"/>
+    <g transform="rotate(8 954 276)">
+      <path d="M811 296 818 158Q818 136 838 145L906 188Q954 176 1002 185L1060 139Q1079 124 1083 149L1097 275Q1111 382 975 398C846 410 803 360 811 296Z" fill="url(#blue)"/>
+      <path d="M824 323Q863 381 962 378Q1060 380 1094 310Q1087 387 974 395Q852 404 824 323Z" stroke="none" fill="#356bc8"/>
+      <path d="M840 216 840 170 882 200M1026 198l38-37 4 60" fill="#ffb994" stroke-width="4"/>
+      <path d="M915 196q3 18 13 21m16-24q2 17 10 20m17-21 8 16" fill="none" stroke="#376aca" stroke-width="8"/>
+      <path d="M831 307Q833 235 908 235H976Q1057 238 1056 306Q1052 376 938 376Q828 373 831 307Z" fill="#fff6da" stroke-width="4.5"/>      <path d="M994 267q-10-9-22-10" fill="none" stroke-width="6"/><use xlink:href="#eye" x="966" y="290"/>      <path d="M916 308q12-6 22-1-1 10-11 11-9-2-11-10Z" fill="#1e2b44" stroke-width="2"/><path d="M912 328Q927 348 943 327" stroke-width="5" fill="none"/>      <ellipse cx="1012" cy="310" rx="16" ry="8" fill="#ffad8c" stroke="none"/>
+      <path d="m1041 307 34-6m-33 16 29 9" stroke-width="4" fill="none"/>
+    </g><path d="M539 392Q497 436 472 411" fill="none" stroke-width="48"/><path d="M539 392Q497 436 472 411" fill="none" stroke="#20ad9a" stroke-width="38"/><g transform="translate(-41.00 7.00) translate(654 462) rotate(-12.00) scale(1.000) translate(-654 -462)">    <g transform="rotate(7 654 462)">
+      <rect x="543" y="351" width="237" height="211" rx="16" fill="#b96b43"/>
+      <rect x="544" y="344" width="236" height="210" rx="15" fill="#eeaa5b" stroke-width="4"/>
+      <path d="M563 362H763V534H563Z" fill="#e9e3cd" stroke-width="4"/>
+      <path d="M558 359H758V527H558Z" fill="#fffdf2" stroke-width="3.5"/>
+      <path d="M610 373v-15q0-10 11-10h14q3-13 18-13t18 13h17q9 0 9 11v14Z" fill="#b6cee1" stroke-width="4"/>
+      <path d="M629 357h48" stroke="white" stroke-width="4"/>      <text x="580" y="414" font-size="36" font-weight="bold" stroke="none">v7</text>      <g stroke-width="4" fill="none"><path d="m581 436 7 6 12-13m-19 33 7 6 12-13" stroke="#119e82" stroke-width="5"/><path d="M616 437h106m-106 26h92m-92 27h64" stroke="#95a4ba" stroke-width="7"/>      <path d="M582 483h15v15h-15Z" stroke="#ee634b"/><path d="M566 489Q568 474 591 474C624 475 611 510 583 506Q566 503 567 486" stroke="#ee634b"/></g>      <path d="M712 397h22m-11-11v22" stroke="#ffbf42" stroke-width="6"/>
+    </g><g transform="translate(767 501)"><path d="M-6-24Q-30-23-25-7Q-36 10-22 14Q-19 34 7 29Q32 24 27-3Q25-29-6-24Z" fill="#8ae5c7" stroke-width="4.5"/><path d="m-24-7 17 1m-15 18 16 1" stroke-width="3.5" fill="none"/></g></g><g transform="translate(-15.00 -18.00) translate(465 397) rotate(0.00) scale(1.000) translate(-465 -397)">    <path d="M477 365Q452 347 437 373Q414 418 460 442L489 437 510 393Z" fill="#20ad9a"/>
+    <g transform="translate(5 3) rotate(-42 488 421) translate(0 416) scale(1 .91) translate(0 -416)">
+      <rect x="472" y="303" width="32" height="165" rx="7" fill="#ffe170" stroke-width="4.5"/>
+      <path d="M495 331v132" stroke="#ed9238" stroke-width="10"/>
+      <path d="M472 464v-3l16 39 16-39q-7-8-16-1-7-6-16 4Z" fill="#ffefcf" stroke-width="4"/>
+      <path d="M483 487h10l-5 13Z" fill="#1e2b44" stroke-width="2"/>
+      <path d="M472 315q0-11 9-11h14q9 0 9 11v15h-32Z" fill="#ff8576" stroke-width="4"/>
+      <rect x="470" y="326" width="36" height="14" rx="3" fill="#bed9ed" stroke-width="4"/>
+    </g>
+    <path d="M452 390q17-24 32-10 7 8 3 17 14 5 11 18 11 7 4 20-23 31-52 8-19-20 2-53Z" fill="#8ae5c7"/>
+    <path d="m487 397-21 13m32 5-19 12" fill="none" stroke-width="4"/></g><g transform="translate(0.00 0.00) translate(871 290) rotate(1.00) scale(1.000) translate(-871 -290)">    <!-- Magnifying lens over one very attentive eye -->
+    <path d="m855 353-32 68" stroke-width="29" fill="none"/><path d="m855 353-32 68" stroke-width="18" fill="none" stroke="#e09543"/>
+    <circle cx="873" cy="291" r="75" fill="#ffc362"/>
+    <circle cx="873" cy="291" r="62" fill="#d6f0eb" stroke-width="4"/>
+    <path d="M817 309Q837 349 892 343L917 327Q889 363 845 343Z" fill="#b7e0e8" stroke="none"/>
+    <path d="M846 258q14-6 33 6" stroke-width="8" fill="none"/>
+    <ellipse cx="851" cy="310" rx="17" ry="25" fill="#1e2b44" stroke="none"/><circle cx="845" cy="300" r="6" fill="white" stroke="none"/>    <path d="M887 241q24 7 33 32m4 13v3" stroke="white" stroke-width="8" fill="none"/>
+    <path d="M810 264q9-22 31-34" stroke="#fff8cd" stroke-width="5" fill="none"/>
+    <path d="M836 391Q816 380 801 389q-18 9-10 26-7 9 2 19 2 23 34 24 39-1 41-34 2-28-19-33Z" fill="#81bfff"/>
+    <path d="m792 413 22 4m-18 16 19 3" fill="none" stroke-width="4"/></g>    <path d="M922 404Q912 421 887 428C854 430 833 465 862 477Q918 502 966 455L978 421Z" fill="#78baff"/>
+    <path d="M867 477q-10-19 20-30m1 35q-6-16 14-26" fill="none" stroke-width="4"/><path d="M292 392 Q323 432 350.0 375.0" stroke-width="42" fill="none"/><path d="M292 392 Q323 432 350.0 375.0" stroke="#ff9c5a" stroke-width="33" fill="none"/><g transform="translate(0.00 0.00) translate(390 327) rotate(0.00) scale(1.000) translate(-390 -327)">    <g transform="rotate(-12 392 319)">
+      <path d="M346 244 456 235 460 374 350 384Z" fill="#c6d3de" stroke-width="4"/>
+      <path d="M338 233H446V373H338Z" fill="#fffdf2" stroke-width="4.5"/>
+      <path d="M356 252h51m-51 12h30" stroke="#889db3" stroke-width="6"/>
+      <g stroke-width="3.2"><path d="M357 336v-28h15v28" fill="#ff9971"/><path d="M382 336v-45h15v45" fill="#ffcf68"/><path d="M407 336v-62h15v62" fill="#51cfad"/><path d="M351 336h79"/></g>
+      <circle cx="437" cy="344" r="21" fill="#46bf89" stroke-width="4"/><path d="m427 344 7 7 13-16" fill="none" stroke="#fff" stroke-width="5"/>      <path d="M326 365Q314 333 335 325 349 320 353 340 368 349 361 367Q356 385 337 384Z" fill="#ff9c5a" stroke-width="4.5"/>
+      <path d="m332 348 16-5m-10 17 16-4" fill="none" stroke-width="3.5"/></g></g><g transform="translate(-15.00 -18.00) translate(465 397) rotate(0.00) scale(1.000) translate(-465 -397)">    <path d="M452 390q17-24 32-10 7 8 3 17 14 5 11 18 11 7 4 20-23 31-52 8-19-20 2-53Z" fill="#8ae5c7"/>
+    <path d="m487 397-21 13m32 5-19 12" fill="none" stroke-width="4"/></g></g>  <use xlink:href="#spark" x="69" y="205"/><use xlink:href="#spark" transform="translate(410 386) scale(.7)"/><use xlink:href="#spark" x="764" y="179"/><g transform="translate(260 0)" text-anchor="middle" font-weight="bold">
+            <path d="M-188 16H188q49 0 49 49v4q0 48-49 48H-49l-19 24-17-24H-188q-49 0-49-48v-4q0-49 49-49Z" stroke="#24314b" stroke-width="5" fill="#fffff6"/>
+            <text y="53" font-size="26" fill="#a73d19">Claude Code</text>
+            <text y="96" font-size="35" fill="#202d45">跑完了，数据给你！</text></g><g transform="translate(635 78)"><rect x="-102" y="-26" width="204" height="52" rx="26" fill="#e2fff2" stroke="#26354b" stroke-width="3.6"/><text y="9" fill="#076c57" font-size="26" text-anchor="middle" font-weight="bold">Antigravity</text></g><g transform="translate(1008 78)"><rect x="-102" y="-26" width="204" height="52" rx="26" fill="#e3f2ff" stroke="#26354b" stroke-width="3.6"/><text y="9" fill="#164cae" font-size="26" text-anchor="middle" font-weight="bold">Codex</text></g></g>
+<g class="shot" data-speaker="Antigravity" style="display:none">
+
+  <g stroke="#1e2b44" stroke-width="5.5">
+    <!-- Claude Code: an orange, bouncy data wrangler with studio headphones. -->
+    <path d="M117 403Q108 344 176 338L255 343Q320 346 345 432L326 459 158 467Z" fill="#e86240"/>    <path d="M122 374Q143 405 243 461L288 369Z" fill="#ffcf79"/><g transform="translate(0.00 0.00) translate(212 335) rotate(8.00) scale(1.000) translate(-212 -335)">    <g transform="rotate(-7 214 285)">
+      <path d="M183 185Q128 119 171 134L208 169Q234 115 246 138Q259 150 218 189" fill="#fe905c"/>
+      <path d="M86 289C62 129 335 108 350 274" fill="none" stroke-width="30"/>
+      <path d="M86 289C62 129 335 108 350 274" stroke="#506288" stroke-width="18" fill="none"/>
+      <path d="M104 210Q122 174 177 166" stroke="#a7b5d4" stroke-width="5" fill="none"/>
+      <rect x="308" y="247" width="58" height="89" rx="25" fill="#445475"/>
+      <path d="M102 258Q105 192 183 189L256 190Q332 194 338 259L343 304Q347 371 265 380H186Q88 378 93 298Z" fill="url(#orange)"/>
+      <path d="M104 315Q130 357 202 360L275 358Q318 356 339 323Q334 374 261 377H182Q112 376 104 315" stroke="none" fill="#ed7147"/>
+      <path d="M131 235Q143 211 179 209M195 208h12" stroke="#ffdc98" stroke-width="10" fill="none"/>
+      <path d="M164 312C159 245 280 251 305 286Q343 354 242 357Q177 358 164 312Z" fill="#ffe1ad" stroke="none"/>
+      <path d="M172 257q12-12 27-8m72-3q17-5 26 8" fill="none" stroke-width="6"/>      <use xlink:href="#eye" x="215" y="287"/><use xlink:href="#eye" x="286" y="285"/>      <ellipse cx="175" cy="304" rx="15" ry="8" stroke="none" fill="#f8816d"/><ellipse cx="309" cy="303" rx="14" ry="8" stroke="none" fill="#f8816d"/><path d="M227 312q16 13 27-2" fill="none"/>      <rect x="68" y="247" width="65" height="101" rx="27" fill="#435577"/><rect x="55" y="255" width="56" height="83" rx="23" fill="#687da7"/>
+      <g stroke="#ffd593" stroke-width="5.5"><path d="M83 278v36M68 296h30m-26-12 22 24m-22 0 22-24"/></g>
+      <path d="M87 338Q116 376 187 344" fill="none" stroke-width="6"/><rect x="173" y="332" width="37" height="22" rx="11" fill="#405174" stroke-width="4"/>
+    </g></g>    <!-- Antigravity: a mint flight helmet, a friendly visor and an editor's pencil. -->
+    <path d="M491 436Q496 325 592 335L682 334Q737 336 774 433Z" fill="#179b91"/>
+    <path d="M530 362Q614 414 699 365L671 460H543Z" fill="#c4f5dc"/>
+    <g transform="translate(0 0.0) rotate(7.00 613 269)">
+      <path d="M525 194 492 157" fill="none" stroke-width="9"/><circle cx="486" cy="148" r="16" fill="#ffca58"/><circle cx="481" cy="143" r="5" fill="#fff1bd" stroke="none"/>
+      <rect x="457" y="237" width="60" height="90" rx="24" fill="#249a92"/><rect x="714" y="232" width="57" height="91" rx="24" fill="#249a92"/>
+      <path d="M476 277C472 195 524 151 609 151Q754 149 753 274C751 368 683 376 616 376Q476 376 476 277Z" fill="url(#green)"/>
+      <path d="M479 284Q510 356 625 353Q733 354 749 281Q738 373 617 373Q489 371 479 284Z" fill="#239f96" stroke="none"/>
+      <path d="M557 161Q604 148 658 160L681 216 542 220Z" stroke="none" fill="#fff6d8"/>
+      <path d="M596 198C609 196 606 169 616 169S624 196 637 198L634 203C620 202 621 178 616 178S611 202 598 203Z" fill="url(#prism)" stroke="none"/>
+      <path d="M504 222q8-19 31-30m-37 45 1-2" stroke="#c8fff0" stroke-width="10" fill="none"/>
+      <path d="M516 264Q526 217 589 217H659C754 218 754 340 666 341H587Q504 340 516 264Z" fill="url(#glass)" stroke="#19314b" stroke-width="6"/>
+      <path d="M539 252Q549 232 589 232H610" fill="none" stroke="#59708b" stroke-width="7"/><g transform="translate(31.00 0.00) translate(0 0) rotate(0.00) scale(1.000) translate(0 0)"><path d="M573 262v22m88-22v22" stroke="#93ffe0" stroke-width="16"/><path d="M604 295q13 4 28 0-13 31-28 0Z" fill="#afffe3" stroke="#afffe3" stroke-width="3"/>      <g fill="#ff9582" stroke="none"><ellipse cx="567" cy="301" rx="14" ry="7"/><ellipse cx="670" cy="300" rx="14" ry="7"/></g></g>      <rect x="449" y="248" width="22" height="64" rx="11" fill="#fff3d6" stroke-width="4"/><rect x="749" y="244" width="27" height="64" rx="12" fill="#fff3d6" stroke-width="4"/>
+    </g>    <!-- Codex: blue cat-eared reviewer -->
+    <path d="M827 471Q816 348 945 342C1077 322 1087 418 1087 461Z" fill="#3563b6"/>
+    <path d="M903 377 944 447 1014 375Z" fill="#fff2d3"/>
+    <g transform="rotate(8 954 276)">
+      <path d="M811 296 818 158Q818 136 838 145L906 188Q954 176 1002 185L1060 139Q1079 124 1083 149L1097 275Q1111 382 975 398C846 410 803 360 811 296Z" fill="url(#blue)"/>
+      <path d="M824 323Q863 381 962 378Q1060 380 1094 310Q1087 387 974 395Q852 404 824 323Z" stroke="none" fill="#356bc8"/>
+      <path d="M840 216 840 170 882 200M1026 198l38-37 4 60" fill="#ffb994" stroke-width="4"/>
+      <path d="M915 196q3 18 13 21m16-24q2 17 10 20m17-21 8 16" fill="none" stroke="#376aca" stroke-width="8"/>
+      <path d="M831 307Q833 235 908 235H976Q1057 238 1056 306Q1052 376 938 376Q828 373 831 307Z" fill="#fff6da" stroke-width="4.5"/>      <path d="M994 267q-10-9-22-10" fill="none" stroke-width="6"/><use xlink:href="#eye" x="966" y="290"/>      <path d="M916 308q12-6 22-1-1 10-11 11-9-2-11-10Z" fill="#1e2b44" stroke-width="2"/><path d="M912 328Q927 348 943 327" stroke-width="5" fill="none"/>      <ellipse cx="1012" cy="310" rx="16" ry="8" fill="#ffad8c" stroke="none"/>
+      <path d="m1041 307 34-6m-33 16 29 9" stroke-width="4" fill="none"/>
+    </g><path d="M539 392Q497 436 472 411" fill="none" stroke-width="48"/><path d="M539 392Q497 436 472 411" fill="none" stroke="#20ad9a" stroke-width="38"/><g transform="translate(7.00 7.00) translate(654 462) rotate(-1.00) scale(1.000) translate(-654 -462)">    <g transform="rotate(7 654 462)">
+      <rect x="543" y="351" width="237" height="211" rx="16" fill="#b96b43"/>
+      <rect x="544" y="344" width="236" height="210" rx="15" fill="#eeaa5b" stroke-width="4"/>
+      <path d="M563 362H763V534H563Z" fill="#e9e3cd" stroke-width="4"/>
+      <path d="M558 359H758V527H558Z" fill="#fffdf2" stroke-width="3.5"/>
+      <path d="M610 373v-15q0-10 11-10h14q3-13 18-13t18 13h17q9 0 9 11v14Z" fill="#b6cee1" stroke-width="4"/>
+      <path d="M629 357h48" stroke="white" stroke-width="4"/>      <text x="580" y="414" font-size="36" font-weight="bold" stroke="none">v7.1</text>      <g stroke-width="4" fill="none"><path d="m581 436 7 6 12-13m-19 33 7 6 12-13" stroke="#119e82" stroke-width="5"/><path d="M616 437h106m-106 26h92m-92 27h64" stroke="#95a4ba" stroke-width="7"/><path d="m581 489 7 6 12-13" stroke="#119e82" stroke-width="6"/></g>      <path d="M712 397h22m-11-11v22" stroke="#ffbf42" stroke-width="6"/>
+    </g><g transform="translate(767 501)"><path d="M-6-24Q-30-23-25-7Q-36 10-22 14Q-19 34 7 29Q32 24 27-3Q25-29-6-24Z" fill="#8ae5c7" stroke-width="4.5"/><path d="m-24-7 17 1m-15 18 16 1" stroke-width="3.5" fill="none"/></g></g><g transform="translate(49.00 7.00) translate(465 397) rotate(-5.00) scale(1.000) translate(-465 -397)">    <path d="M477 365Q452 347 437 373Q414 418 460 442L489 437 510 393Z" fill="#20ad9a"/>
+    <g transform="translate(5 3) rotate(-42 488 421) translate(0 416) scale(1 .91) translate(0 -416)">
+      <rect x="472" y="303" width="32" height="165" rx="7" fill="#ffe170" stroke-width="4.5"/>
+      <path d="M495 331v132" stroke="#ed9238" stroke-width="10"/>
+      <path d="M472 464v-3l16 39 16-39q-7-8-16-1-7-6-16 4Z" fill="#ffefcf" stroke-width="4"/>
+      <path d="M483 487h10l-5 13Z" fill="#1e2b44" stroke-width="2"/>
+      <path d="M472 315q0-11 9-11h14q9 0 9 11v15h-32Z" fill="#ff8576" stroke-width="4"/>
+      <rect x="470" y="326" width="36" height="14" rx="3" fill="#bed9ed" stroke-width="4"/>
+    </g>
+    <path d="M452 390q17-24 32-10 7 8 3 17 14 5 11 18 11 7 4 20-23 31-52 8-19-20 2-53Z" fill="#8ae5c7"/>
+    <path d="m487 397-21 13m32 5-19 12" fill="none" stroke-width="4"/></g><g transform="translate(-1.00 1.00) translate(871 290) rotate(1.00) scale(1.000) translate(-871 -290)">    <!-- Magnifying lens over one very attentive eye -->
+    <path d="m855 353-32 68" stroke-width="29" fill="none"/><path d="m855 353-32 68" stroke-width="18" fill="none" stroke="#e09543"/>
+    <circle cx="873" cy="291" r="75" fill="#ffc362"/>
+    <circle cx="873" cy="291" r="62" fill="#d6f0eb" stroke-width="4"/>
+    <path d="M817 309Q837 349 892 343L917 327Q889 363 845 343Z" fill="#b7e0e8" stroke="none"/>
+    <path d="M846 258q14-6 33 6" stroke-width="8" fill="none"/>
+    <ellipse cx="851" cy="310" rx="17" ry="25" fill="#1e2b44" stroke="none"/><circle cx="845" cy="300" r="6" fill="white" stroke="none"/>    <path d="M887 241q24 7 33 32m4 13v3" stroke="white" stroke-width="8" fill="none"/>
+    <path d="M810 264q9-22 31-34" stroke="#fff8cd" stroke-width="5" fill="none"/>
+    <path d="M836 391Q816 380 801 389q-18 9-10 26-7 9 2 19 2 23 34 24 39-1 41-34 2-28-19-33Z" fill="#81bfff"/>
+    <path d="m792 413 22 4m-18 16 19 3" fill="none" stroke-width="4"/></g>    <path d="M922 404Q912 421 887 428C854 430 833 465 862 477Q918 502 966 455L978 421Z" fill="#78baff"/>
+    <path d="M867 477q-10-19 20-30m1 35q-6-16 14-26" fill="none" stroke-width="4"/></g><g transform="translate(192 78)"><rect x="-102" y="-26" width="204" height="52" rx="26" fill="#ffefe0" stroke="#26354b" stroke-width="3.6"/><text y="9" fill="#a73d19" font-size="26" text-anchor="middle" font-weight="bold">Claude Code</text></g><g transform="translate(600 0)" text-anchor="middle" font-weight="bold">
+            <path d="M-214 16H214q49 0 49 49v4q0 48-49 48H19l-19 24-17-24H-214q-49 0-49-48v-4q0-49 49-49Z" stroke="#24314b" stroke-width="5" fill="#fffff6"/>
+            <text y="53" font-size="26" fill="#076c57">Antigravity</text>
+            <text y="96" font-size="35" fill="#202d45">补好了，麻烦复审 v7.1！</text></g><g transform="translate(1008 78)"><rect x="-102" y="-26" width="204" height="52" rx="26" fill="#e3f2ff" stroke="#26354b" stroke-width="3.6"/><text y="9" fill="#164cae" font-size="26" text-anchor="middle" font-weight="bold">Codex</text></g></g>
+<g class="shot" data-speaker="Codex" style="display:none">
+
+  <g stroke="#1e2b44" stroke-width="5.5">
+    <!-- Claude Code: an orange, bouncy data wrangler with studio headphones. -->
+    <path d="M117 403Q108 344 176 338L255 343Q320 346 345 432L326 459 158 467Z" fill="#e86240"/>    <path d="M122 374Q143 405 243 461L288 369Z" fill="#ffcf79"/><g transform="translate(0.00 0.00) translate(212 335) rotate(9.00) scale(1.000) translate(-212 -335)">    <g transform="rotate(-7 214 285)">
+      <path d="M183 185Q128 119 171 134L208 169Q234 115 246 138Q259 150 218 189" fill="#fe905c"/>
+      <path d="M86 289C62 129 335 108 350 274" fill="none" stroke-width="30"/>
+      <path d="M86 289C62 129 335 108 350 274" stroke="#506288" stroke-width="18" fill="none"/>
+      <path d="M104 210Q122 174 177 166" stroke="#a7b5d4" stroke-width="5" fill="none"/>
+      <rect x="308" y="247" width="58" height="89" rx="25" fill="#445475"/>
+      <path d="M102 258Q105 192 183 189L256 190Q332 194 338 259L343 304Q347 371 265 380H186Q88 378 93 298Z" fill="url(#orange)"/>
+      <path d="M104 315Q130 357 202 360L275 358Q318 356 339 323Q334 374 261 377H182Q112 376 104 315" stroke="none" fill="#ed7147"/>
+      <path d="M131 235Q143 211 179 209M195 208h12" stroke="#ffdc98" stroke-width="10" fill="none"/>
+      <path d="M164 312C159 245 280 251 305 286Q343 354 242 357Q177 358 164 312Z" fill="#ffe1ad" stroke="none"/>
+      <path d="M172 257q12-12 27-8m72-3q17-5 26 8" fill="none" stroke-width="6"/>      <use xlink:href="#eye" x="215" y="287"/><use xlink:href="#eye" x="286" y="285"/>      <ellipse cx="175" cy="304" rx="15" ry="8" stroke="none" fill="#f8816d"/><ellipse cx="309" cy="303" rx="14" ry="8" stroke="none" fill="#f8816d"/><path d="M227 312q16 13 27-2" fill="none"/>      <rect x="68" y="247" width="65" height="101" rx="27" fill="#435577"/><rect x="55" y="255" width="56" height="83" rx="23" fill="#687da7"/>
+      <g stroke="#ffd593" stroke-width="5.5"><path d="M83 278v36M68 296h30m-26-12 22 24m-22 0 22-24"/></g>
+      <path d="M87 338Q116 376 187 344" fill="none" stroke-width="6"/><rect x="173" y="332" width="37" height="22" rx="11" fill="#405174" stroke-width="4"/>
+    </g></g>    <!-- Antigravity: a mint flight helmet, a friendly visor and an editor's pencil. -->
+    <path d="M491 436Q496 325 592 335L682 334Q737 336 774 433Z" fill="#179b91"/>
+    <path d="M530 362Q614 414 699 365L671 460H543Z" fill="#c4f5dc"/>
+    <g transform="translate(0 8.0) rotate(10.00 613 269)">
+      <path d="M525 194 492 157" fill="none" stroke-width="9"/><circle cx="486" cy="148" r="16" fill="#ffca58"/><circle cx="481" cy="143" r="5" fill="#fff1bd" stroke="none"/>
+      <rect x="457" y="237" width="60" height="90" rx="24" fill="#249a92"/><rect x="714" y="232" width="57" height="91" rx="24" fill="#249a92"/>
+      <path d="M476 277C472 195 524 151 609 151Q754 149 753 274C751 368 683 376 616 376Q476 376 476 277Z" fill="url(#green)"/>
+      <path d="M479 284Q510 356 625 353Q733 354 749 281Q738 373 617 373Q489 371 479 284Z" fill="#239f96" stroke="none"/>
+      <path d="M557 161Q604 148 658 160L681 216 542 220Z" stroke="none" fill="#fff6d8"/>
+      <path d="M596 198C609 196 606 169 616 169S624 196 637 198L634 203C620 202 621 178 616 178S611 202 598 203Z" fill="url(#prism)" stroke="none"/>
+      <path d="M504 222q8-19 31-30m-37 45 1-2" stroke="#c8fff0" stroke-width="10" fill="none"/>
+      <path d="M516 264Q526 217 589 217H659C754 218 754 340 666 341H587Q504 340 516 264Z" fill="url(#glass)" stroke="#19314b" stroke-width="6"/>
+      <path d="M539 252Q549 232 589 232H610" fill="none" stroke="#59708b" stroke-width="7"/><g transform="translate(26.00 0.00) translate(0 0) rotate(0.00) scale(1.000) translate(0 0)"><path d="M573 262v22m88-22v22" stroke="#93ffe0" stroke-width="16"/>      <path d="M607 295q14 19 29 0" fill="none" stroke="#afffe3" stroke-width="6"/>      <g fill="#ff9582" stroke="none"><ellipse cx="567" cy="301" rx="14" ry="7"/><ellipse cx="670" cy="300" rx="14" ry="7"/></g></g>      <rect x="449" y="248" width="22" height="64" rx="11" fill="#fff3d6" stroke-width="4"/><rect x="749" y="244" width="27" height="64" rx="12" fill="#fff3d6" stroke-width="4"/>
+    </g>    <!-- Codex: blue cat-eared reviewer -->
+    <path d="M827 471Q816 348 945 342C1077 322 1087 418 1087 461Z" fill="#3563b6"/>
+    <path d="M903 377 944 447 1014 375Z" fill="#fff2d3"/>
+    <g transform="rotate(8 954 276)">
+      <path d="M811 296 818 158Q818 136 838 145L906 188Q954 176 1002 185L1060 139Q1079 124 1083 149L1097 275Q1111 382 975 398C846 410 803 360 811 296Z" fill="url(#blue)"/>
+      <path d="M824 323Q863 381 962 378Q1060 380 1094 310Q1087 387 974 395Q852 404 824 323Z" stroke="none" fill="#356bc8"/>
+      <path d="M840 216 840 170 882 200M1026 198l38-37 4 60" fill="#ffb994" stroke-width="4"/>
+      <path d="M915 196q3 18 13 21m16-24q2 17 10 20m17-21 8 16" fill="none" stroke="#376aca" stroke-width="8"/>
+      <path d="M831 307Q833 235 908 235H976Q1057 238 1056 306Q1052 376 938 376Q828 373 831 307Z" fill="#fff6da" stroke-width="4.5"/>      <path d="M994 267q-10-9-22-10" fill="none" stroke-width="6"/><use xlink:href="#eye" x="966" y="290"/>      <path d="M916 308q12-6 22-1-1 10-11 11-9-2-11-10Z" fill="#1e2b44" stroke-width="2"/><path d="M912 328Q927 348 943 327" stroke-width="5" fill="none"/>      <ellipse cx="1012" cy="310" rx="16" ry="8" fill="#ffad8c" stroke="none"/>
+      <path d="m1041 307 34-6m-33 16 29 9" stroke-width="4" fill="none"/>
+    </g><path d="M539 392Q497 436 472 411" fill="none" stroke-width="48"/><path d="M539 392Q497 436 472 411" fill="none" stroke="#20ad9a" stroke-width="38"/><g transform="translate(123.00 -24.00) translate(654 462) rotate(-15.00) scale(1.000) translate(-654 -462)">    <g transform="rotate(7 654 462)">
+      <rect x="543" y="351" width="237" height="211" rx="16" fill="#b96b43"/>
+      <rect x="544" y="344" width="236" height="210" rx="15" fill="#eeaa5b" stroke-width="4"/>
+      <path d="M563 362H763V534H563Z" fill="#e9e3cd" stroke-width="4"/>
+      <path d="M558 359H758V527H558Z" fill="#fffdf2" stroke-width="3.5"/>
+      <path d="M610 373v-15q0-10 11-10h14q3-13 18-13t18 13h17q9 0 9 11v14Z" fill="#b6cee1" stroke-width="4"/>
+      <path d="M629 357h48" stroke="white" stroke-width="4"/>      <text x="580" y="414" font-size="36" font-weight="bold" stroke="none">v7.1</text>      <g stroke-width="4" fill="none"><path d="m581 436 7 6 12-13m-19 33 7 6 12-13" stroke="#119e82" stroke-width="5"/><path d="M616 437h106m-106 26h92m-92 27h64" stroke="#95a4ba" stroke-width="7"/><path d="m581 489 7 6 12-13" stroke="#119e82" stroke-width="6"/></g><g transform="translate(661 471) rotate(-13)" stroke="#0c8869" stroke-width="4"><circle r="36" fill="#dbfff1"/><circle r="29" fill="none" stroke-width="2"/><path d="M-15 0-5 10 16-11" fill="none" stroke-width="7"/></g>      <path d="M712 397h22m-11-11v22" stroke="#ffbf42" stroke-width="6"/>
+    </g><g transform="translate(767 501)"><path d="M-6-24Q-30-23-25-7Q-36 10-22 14Q-19 34 7 29Q32 24 27-3Q25-29-6-24Z" fill="#8ae5c7" stroke-width="4.5"/><path d="m-24-7 17 1m-15 18 16 1" stroke-width="3.5" fill="none"/></g></g><g transform="translate(0.00 3.00) translate(465 397) rotate(0.00) scale(1.000) translate(-465 -397)">    <path d="M477 365Q452 347 437 373Q414 418 460 442L489 437 510 393Z" fill="#20ad9a"/>
+    <g transform="translate(5 3) rotate(-42 488 421) translate(0 416) scale(1 .91) translate(0 -416)">
+      <rect x="472" y="303" width="32" height="165" rx="7" fill="#ffe170" stroke-width="4.5"/>
+      <path d="M495 331v132" stroke="#ed9238" stroke-width="10"/>
+      <path d="M472 464v-3l16 39 16-39q-7-8-16-1-7-6-16 4Z" fill="#ffefcf" stroke-width="4"/>
+      <path d="M483 487h10l-5 13Z" fill="#1e2b44" stroke-width="2"/>
+      <path d="M472 315q0-11 9-11h14q9 0 9 11v15h-32Z" fill="#ff8576" stroke-width="4"/>
+      <rect x="470" y="326" width="36" height="14" rx="3" fill="#bed9ed" stroke-width="4"/>
+    </g>
+    <path d="M452 390q17-24 32-10 7 8 3 17 14 5 11 18 11 7 4 20-23 31-52 8-19-20 2-53Z" fill="#8ae5c7"/>
+    <path d="m487 397-21 13m32 5-19 12" fill="none" stroke-width="4"/></g><g transform="translate(22.00 10.00) translate(871 290) rotate(-2.00) scale(1.000) translate(-871 -290)">    <!-- Magnifying lens over one very attentive eye -->
+    <path d="m855 353-32 68" stroke-width="29" fill="none"/><path d="m855 353-32 68" stroke-width="18" fill="none" stroke="#e09543"/>
+    <circle cx="873" cy="291" r="75" fill="#ffc362"/>
+    <circle cx="873" cy="291" r="62" fill="#d6f0eb" stroke-width="4"/>
+    <path d="M817 309Q837 349 892 343L917 327Q889 363 845 343Z" fill="#b7e0e8" stroke="none"/>
+    <path d="M846 258q14-6 33 6" stroke-width="8" fill="none"/>
+    <ellipse cx="851" cy="310" rx="17" ry="25" fill="#1e2b44" stroke="none"/><circle cx="845" cy="300" r="6" fill="white" stroke="none"/>    <path d="M887 241q24 7 33 32m4 13v3" stroke="white" stroke-width="8" fill="none"/>
+    <path d="M810 264q9-22 31-34" stroke="#fff8cd" stroke-width="5" fill="none"/>
+    <path d="M836 391Q816 380 801 389q-18 9-10 26-7 9 2 19 2 23 34 24 39-1 41-34 2-28-19-33Z" fill="#81bfff"/>
+    <path d="m792 413 22 4m-18 16 19 3" fill="none" stroke-width="4"/></g>    <path d="M922 404Q912 421 887 428C854 430 833 465 862 477Q918 502 966 455L978 421Z" fill="#78baff"/>
+    <path d="M867 477q-10-19 20-30m1 35q-6-16 14-26" fill="none" stroke-width="4"/></g><use xlink:href="#spark" x="1100" y="175"/><use xlink:href="#spark" x="779" y="177"/><g transform="translate(192 78)"><rect x="-102" y="-26" width="204" height="52" rx="26" fill="#ffefe0" stroke="#26354b" stroke-width="3.6"/><text y="9" fill="#a73d19" font-size="26" text-anchor="middle" font-weight="bold">Claude Code</text></g><g transform="translate(565 78)"><rect x="-102" y="-26" width="204" height="52" rx="26" fill="#e2fff2" stroke="#26354b" stroke-width="3.6"/><text y="9" fill="#076c57" font-size="26" text-anchor="middle" font-weight="bold">Antigravity</text></g><g transform="translate(940 0)" text-anchor="middle" font-weight="bold">
+            <path d="M-188 16H188q49 0 49 49v4q0 48-49 48H87l-19 24-17-24H-188q-49 0-49-48v-4q0-49 49-49Z" stroke="#24314b" stroke-width="5" fill="#fffff6"/>
+            <text y="53" font-size="26" fill="#164cae">Codex</text>
+            <text y="96" font-size="35" fill="#202d45">数据对上了，v7.1 通过！</text></g></g>
+<g class="shot" data-speaker="Antigravity" style="display:none">
+
+  <g stroke="#1e2b44" stroke-width="5.5">
+    <!-- Claude Code: an orange, bouncy data wrangler with studio headphones. -->
+    <path d="M117 403Q108 344 176 338L255 343Q320 346 345 432L326 459 158 467Z" fill="#e86240"/>    <path d="M122 374Q143 405 243 461L288 369Z" fill="#ffcf79"/><g transform="translate(0.00 -1.00) translate(212 335) rotate(0.00) scale(1.000) translate(-212 -335)">    <g transform="rotate(-7 214 285)">
+      <path d="M183 185Q128 119 171 134L208 169Q234 115 246 138Q259 150 218 189" fill="#fe905c"/>
+      <path d="M86 289C62 129 335 108 350 274" fill="none" stroke-width="30"/>
+      <path d="M86 289C62 129 335 108 350 274" stroke="#506288" stroke-width="18" fill="none"/>
+      <path d="M104 210Q122 174 177 166" stroke="#a7b5d4" stroke-width="5" fill="none"/>
+      <rect x="308" y="247" width="58" height="89" rx="25" fill="#445475"/>
+      <path d="M102 258Q105 192 183 189L256 190Q332 194 338 259L343 304Q347 371 265 380H186Q88 378 93 298Z" fill="url(#orange)"/>
+      <path d="M104 315Q130 357 202 360L275 358Q318 356 339 323Q334 374 261 377H182Q112 376 104 315" stroke="none" fill="#ed7147"/>
+      <path d="M131 235Q143 211 179 209M195 208h12" stroke="#ffdc98" stroke-width="10" fill="none"/>
+      <path d="M164 312C159 245 280 251 305 286Q343 354 242 357Q177 358 164 312Z" fill="#ffe1ad" stroke="none"/>
+      <path d="M172 257q12-12 27-8m72-3q17-5 26 8" fill="none" stroke-width="6"/>      <use xlink:href="#eye" x="215" y="287"/><use xlink:href="#eye" x="286" y="285"/>      <ellipse cx="175" cy="304" rx="15" ry="8" stroke="none" fill="#f8816d"/><ellipse cx="309" cy="303" rx="14" ry="8" stroke="none" fill="#f8816d"/><path d="M227 312q16 13 27-2" fill="none"/>      <rect x="68" y="247" width="65" height="101" rx="27" fill="#435577"/><rect x="55" y="255" width="56" height="83" rx="23" fill="#687da7"/>
+      <g stroke="#ffd593" stroke-width="5.5"><path d="M83 278v36M68 296h30m-26-12 22 24m-22 0 22-24"/></g>
+      <path d="M87 338Q116 376 187 344" fill="none" stroke-width="6"/><rect x="173" y="332" width="37" height="22" rx="11" fill="#405174" stroke-width="4"/>
+    </g></g>    <!-- Antigravity: a mint flight helmet, a friendly visor and an editor's pencil. -->
+    <path d="M491 436Q496 325 592 335L682 334Q737 336 774 433Z" fill="#179b91"/>
+    <path d="M530 362Q614 414 699 365L671 460H543Z" fill="#c4f5dc"/>
+    <g transform="translate(0 -6.0) rotate(0.00 613 269)">
+      <path d="M525 194 492 157" fill="none" stroke-width="9"/><circle cx="486" cy="148" r="16" fill="#ffca58"/><circle cx="481" cy="143" r="5" fill="#fff1bd" stroke="none"/>
+      <rect x="457" y="237" width="60" height="90" rx="24" fill="#249a92"/><rect x="714" y="232" width="57" height="91" rx="24" fill="#249a92"/>
+      <path d="M476 277C472 195 524 151 609 151Q754 149 753 274C751 368 683 376 616 376Q476 376 476 277Z" fill="url(#green)"/>
+      <path d="M479 284Q510 356 625 353Q733 354 749 281Q738 373 617 373Q489 371 479 284Z" fill="#239f96" stroke="none"/>
+      <path d="M557 161Q604 148 658 160L681 216 542 220Z" stroke="none" fill="#fff6d8"/>
+      <path d="M596 198C609 196 606 169 616 169S624 196 637 198L634 203C620 202 621 178 616 178S611 202 598 203Z" fill="url(#prism)" stroke="none"/>
+      <path d="M504 222q8-19 31-30m-37 45 1-2" stroke="#c8fff0" stroke-width="10" fill="none"/>
+      <path d="M516 264Q526 217 589 217H659C754 218 754 340 666 341H587Q504 340 516 264Z" fill="url(#glass)" stroke="#19314b" stroke-width="6"/>
+      <path d="M539 252Q549 232 589 232H610" fill="none" stroke="#59708b" stroke-width="7"/><g transform="translate(0.00 0.00) translate(0 0) rotate(0.00) scale(1.000) translate(0 0)">      <path d="M559 280q11-27 26 0" fill="none" stroke="#93ffe0" stroke-width="10"/>
+      <path d="M656 280q13-27 27 0" fill="none" stroke="#93ffe0" stroke-width="10"/><path d="M604 295q13 4 28 0-13 31-28 0Z" fill="#afffe3" stroke="#afffe3" stroke-width="3"/>      <g fill="#ff9582" stroke="none"><ellipse cx="567" cy="301" rx="14" ry="7"/><ellipse cx="670" cy="300" rx="14" ry="7"/></g></g>      <rect x="449" y="248" width="22" height="64" rx="11" fill="#fff3d6" stroke-width="4"/><rect x="749" y="244" width="27" height="64" rx="12" fill="#fff3d6" stroke-width="4"/>
+    </g>    <!-- Codex: blue cat-eared reviewer -->
+    <path d="M827 471Q816 348 945 342C1077 322 1087 418 1087 461Z" fill="#3563b6"/>
+    <path d="M903 377 944 447 1014 375Z" fill="#fff2d3"/>
+    <g transform="rotate(8 954 276)">
+      <path d="M811 296 818 158Q818 136 838 145L906 188Q954 176 1002 185L1060 139Q1079 124 1083 149L1097 275Q1111 382 975 398C846 410 803 360 811 296Z" fill="url(#blue)"/>
+      <path d="M824 323Q863 381 962 378Q1060 380 1094 310Q1087 387 974 395Q852 404 824 323Z" stroke="none" fill="#356bc8"/>
+      <path d="M840 216 840 170 882 200M1026 198l38-37 4 60" fill="#ffb994" stroke-width="4"/>
+      <path d="M915 196q3 18 13 21m16-24q2 17 10 20m17-21 8 16" fill="none" stroke="#376aca" stroke-width="8"/>
+      <path d="M831 307Q833 235 908 235H976Q1057 238 1056 306Q1052 376 938 376Q828 373 831 307Z" fill="#fff6da" stroke-width="4.5"/>      <path d="M994 267q-10-9-22-10" fill="none" stroke-width="6"/><use xlink:href="#eye" x="966" y="290"/>      <path d="M916 308q12-6 22-1-1 10-11 11-9-2-11-10Z" fill="#1e2b44" stroke-width="2"/><path d="M912 328Q927 348 943 327" stroke-width="5" fill="none"/>      <ellipse cx="1012" cy="310" rx="16" ry="8" fill="#ffad8c" stroke="none"/>
+      <path d="m1041 307 34-6m-33 16 29 9" stroke-width="4" fill="none"/>
+    </g><path d="M539 392Q497 436 472 411" fill="none" stroke-width="48"/><path d="M539 392Q497 436 472 411" fill="none" stroke="#20ad9a" stroke-width="38"/><g transform="translate(-47.00 -3.00) translate(654 462) rotate(-7.00) scale(1.000) translate(-654 -462)">    <g transform="rotate(7 654 462)">
+      <rect x="543" y="351" width="237" height="211" rx="16" fill="#b96b43"/>
+      <rect x="544" y="344" width="236" height="210" rx="15" fill="#eeaa5b" stroke-width="4"/>
+      <path d="M563 362H763V534H563Z" fill="#e9e3cd" stroke-width="4"/>
+      <path d="M558 359H758V527H558Z" fill="#fffdf2" stroke-width="3.5"/>
+      <path d="M610 373v-15q0-10 11-10h14q3-13 18-13t18 13h17q9 0 9 11v14Z" fill="#b6cee1" stroke-width="4"/>
+      <path d="M629 357h48" stroke="white" stroke-width="4"/>      <text x="580" y="414" font-size="36" font-weight="bold" stroke="none">v7.1</text>      <g stroke-width="4" fill="none"><path d="m581 436 7 6 12-13m-19 33 7 6 12-13" stroke="#119e82" stroke-width="5"/><path d="M616 437h106m-106 26h92m-92 27h64" stroke="#95a4ba" stroke-width="7"/><path d="m581 489 7 6 12-13" stroke="#119e82" stroke-width="6"/></g><g transform="translate(661 471) rotate(-13)" stroke="#0c8869" stroke-width="4"><circle r="36" fill="#dbfff1"/><circle r="29" fill="none" stroke-width="2"/><path d="M-15 0-5 10 16-11" fill="none" stroke-width="7"/></g>      <path d="M712 397h22m-11-11v22" stroke="#ffbf42" stroke-width="6"/>
+    </g><g transform="translate(767 501)"><path d="M-6-24Q-30-23-25-7Q-36 10-22 14Q-19 34 7 29Q32 24 27-3Q25-29-6-24Z" fill="#8ae5c7" stroke-width="4.5"/><path d="m-24-7 17 1m-15 18 16 1" stroke-width="3.5" fill="none"/></g></g><g transform="translate(0.00 1.00) translate(465 397) rotate(0.00) scale(1.000) translate(-465 -397)">    <path d="M477 365Q452 347 437 373Q414 418 460 442L489 437 510 393Z" fill="#20ad9a"/>
+    <g transform="translate(5 3) rotate(-42 488 421) translate(0 416) scale(1 .91) translate(0 -416)">
+      <rect x="472" y="303" width="32" height="165" rx="7" fill="#ffe170" stroke-width="4.5"/>
+      <path d="M495 331v132" stroke="#ed9238" stroke-width="10"/>
+      <path d="M472 464v-3l16 39 16-39q-7-8-16-1-7-6-16 4Z" fill="#ffefcf" stroke-width="4"/>
+      <path d="M483 487h10l-5 13Z" fill="#1e2b44" stroke-width="2"/>
+      <path d="M472 315q0-11 9-11h14q9 0 9 11v15h-32Z" fill="#ff8576" stroke-width="4"/>
+      <rect x="470" y="326" width="36" height="14" rx="3" fill="#bed9ed" stroke-width="4"/>
+    </g>
+    <path d="M452 390q17-24 32-10 7 8 3 17 14 5 11 18 11 7 4 20-23 31-52 8-19-20 2-53Z" fill="#8ae5c7"/>
+    <path d="m487 397-21 13m32 5-19 12" fill="none" stroke-width="4"/></g><g transform="translate(3.00 -2.00) translate(871 290) rotate(1.00) scale(1.000) translate(-871 -290)">    <!-- Magnifying lens over one very attentive eye -->
+    <path d="m855 353-32 68" stroke-width="29" fill="none"/><path d="m855 353-32 68" stroke-width="18" fill="none" stroke="#e09543"/>
+    <circle cx="873" cy="291" r="75" fill="#ffc362"/>
+    <circle cx="873" cy="291" r="62" fill="#d6f0eb" stroke-width="4"/>
+    <path d="M817 309Q837 349 892 343L917 327Q889 363 845 343Z" fill="#b7e0e8" stroke="none"/>
+    <path d="M846 258q14-6 33 6" stroke-width="8" fill="none"/>
+    <ellipse cx="851" cy="310" rx="17" ry="25" fill="#1e2b44" stroke="none"/><circle cx="845" cy="300" r="6" fill="white" stroke="none"/>    <path d="M887 241q24 7 33 32m4 13v3" stroke="white" stroke-width="8" fill="none"/>
+    <path d="M810 264q9-22 31-34" stroke="#fff8cd" stroke-width="5" fill="none"/>
+    <path d="M836 391Q816 380 801 389q-18 9-10 26-7 9 2 19 2 23 34 24 39-1 41-34 2-28-19-33Z" fill="#81bfff"/>
+    <path d="m792 413 22 4m-18 16 19 3" fill="none" stroke-width="4"/></g>    <path d="M922 404Q912 421 887 428C854 430 833 465 862 477Q918 502 966 455L978 421Z" fill="#78baff"/>
+    <path d="M867 477q-10-19 20-30m1 35q-6-16 14-26" fill="none" stroke-width="4"/></g>  <use xlink:href="#spark" x="69" y="205"/><use xlink:href="#spark" transform="translate(410 386) scale(.7)"/><use xlink:href="#spark" x="764" y="179"/><g transform="translate(192 78)"><rect x="-102" y="-26" width="204" height="52" rx="26" fill="#ffefe0" stroke="#26354b" stroke-width="3.6"/><text y="9" fill="#a73d19" font-size="26" text-anchor="middle" font-weight="bold">Claude Code</text></g><g transform="translate(600 0)" text-anchor="middle" font-weight="bold">
+            <path d="M-214 16H214q49 0 49 49v4q0 48-49 48H19l-19 24-17-24H-214q-49 0-49-48v-4q0-49 49-49Z" stroke="#24314b" stroke-width="5" fill="#fffff6"/>
+            <text y="53" font-size="26" fill="#076c57">Antigravity</text>
+            <text y="96" font-size="35" fill="#202d45">我也核过了，交付 v7.1！</text></g><g transform="translate(1008 78)"><rect x="-102" y="-26" width="204" height="52" rx="26" fill="#e3f2ff" stroke="#26354b" stroke-width="3.6"/><text y="9" fill="#164cae" font-size="26" text-anchor="middle" font-weight="bold">Codex</text></g></g>
+  <g stroke="#1e2b44" stroke-width="5.5">
+    <!-- Laptop and folded stickers -->
+    <g transform="rotate(3 229 465)">
+      <path d="M92 500H347L391 518Q402 537 375 539H119Q91 539 92 500Z" fill="#7992ba"/>
+      <path d="M106 517 64 393Q58 373 79 373H298Q315 372 320 391L352 518Z" fill="url(#aluminum)"/>
+      <path d="M84 386H296Q305 386 309 400" stroke="#fff" stroke-width="5" fill="none"/>
+      <path d="M112 518H387M153 528h58" stroke-width="4"/>
+      <g transform="translate(199 446) rotate(-12)"><rect x="-41" y="-28" width="82" height="56" rx="13" fill="#405574" stroke="white" stroke-width="5"/><path d="m-22-10 12 11-12 11m22 0h20" stroke="#adffe6" stroke-width="6" fill="none"/></g>
+      <g transform="translate(278 475) rotate(11)"><path d="M0-21 7-8 22-6 11 5 13 20 0 13-13 20-11 5-22-6-7-8Z" fill="#ffc953" stroke="white" stroke-width="4"/></g>
+    </g>
+    <!-- Books, tea and a small keyboard on the shared workbench -->
+    <g transform="translate(957 451) rotate(-4)">
+      <rect x="0" y="23" width="227" height="46" rx="12" fill="#e27561"/>
+      <path d="M23 31H228Q221 46 228 61H24Q6 46 23 31Z" fill="#fff1cd" stroke-width="3.5"/>
+      <rect x="24" y="-18" width="196" height="43" rx="10" fill="#41b89d"/>
+      <path d="M39-10H221Q213 2 221 17H39Q24 3 39-10Z" fill="#fff1cd" stroke-width="3.5"/>
+      <path d="M68-9V26L78 17 90 27V-9Z" fill="#ffbb3f" stroke-width="3"/>
+      <path d="M53 45h137M108 3h87" stroke="#e3aa68" stroke-width="3"/>
+    </g>
+    <g transform="translate(1107 400) rotate(5)">
+      <path d="M32-38Q86-49 74-12Q68 18 35 11" fill="none" stroke-width="22"/><path d="M32-38Q86-49 74-12Q68 18 35 11" fill="none" stroke="#faf0cb" stroke-width="12"/>
+      <path d="M-43-51H45L39 14Q35 33-2 33T-38 17Z" fill="#fff3d6"/>
+      <ellipse cy="-50" rx="44" ry="13" fill="#fff6e0" stroke-width="4"/><ellipse cy="-46" rx="34" ry="7" fill="#ac674a" stroke-width="3"/>
+      <path d="M-1 12Q-33-7-16-16-7-22-1-10 6-22 17-16 32-5-1 12" fill="#fa795d" stroke="none"/>
+      <path d="M-14-72q-13-13-2-28m24 22q-8-9 3-24t-1-28" fill="none" stroke="#fff9e4" stroke-width="7"/>
+    </g>
+    <g transform="translate(830 537) rotate(-8) skewX(-12)">
+      <rect x="-13" y="-15" width="192" height="83" rx="11" fill="#647fa6"/>
+      <rect x="-13" y="-18" width="192" height="76" rx="11" fill="#c2d7ea" stroke-width="4"/>
+      <use xlink:href="#keys" y="-4"/><use xlink:href="#keys" y="16"/><use xlink:href="#keys" y="36"/>
+      <use xlink:href="#key" x="120" y="-4"/><use xlink:href="#key" x="144" y="-4"/>
+      <rect x="120" y="14" width="44" height="35" rx="5" fill="#ffac70" stroke-width="3"/>
+    </g>
+    <g transform="rotate(-8 437 519)" stroke-width="3.5"><path d="M404 492h86v70h-86Z" fill="#f19665"/><path d="M400 486h88v52l-16 19h-72Z" fill="#ffe578"/><path d="M471 557v-20h17" fill="#fff1ae"/><path d="M416 511h40m-40 12h29" stroke="#b86b42"/></g>
+    <use xlink:href="#plant" transform="translate(14 512) rotate(10) scale(1.1)"/>
+  </g>
+</g></svg>
+<div class="playback" role="group" aria-label="协作分镜">
+  <button id="prevBeat" aria-label="上一幕">‹</button>
+  <button id="playBeat">暂停</button><span id="beatNumber"></span>
+  <button id="nextBeat" aria-label="下一幕">›</button>
+</div>
+<p class="caption">三位搭档，各用自己的原会话。你只需点名，不用在窗口之间来回传话。</p>
+</section>
+<section class="section" id="modes"><div class="title"><h2><span class="no">02</span>实现原理</h2><span class="tag">反重力发起 · Codex 接收</span></div>
+<div class="choice" role="tablist" aria-label="消息模式"><button id="tab-send" role="tab" aria-controls="modePanel" aria-selected="false" tabindex="-1">普通消息<small>不要求回信</small></button><button id="tab-request" role="tab" aria-controls="modePanel" aria-selected="false" tabindex="-1">请求答复<small>等最终回答</small></button><button id="tab-review" role="tab" aria-controls="modePanel" aria-selected="true" tabindex="0">联合复核<small>等同版确认</small></button></div>
+<div id="modePanel" role="tabpanel" aria-labelledby="tab-review">
+<p class="prompt" id="prompt"></p>
+<figure class="flow">
+  <div class="head">
+    <div><span class="node agy"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="prism2" x2="1" y2="0"><stop stop-color="#ed4e39"/><stop offset=".21" stop-color="#eb9b16"/><stop offset=".41" stop-color="#29a569"/><stop offset=".66" stop-color="#2483ff"/><stop offset="1" stop-color="#7644e3"/></linearGradient></defs><path fill="url(#prism2)" d="M2 35C13 34 12 8 24 8s11 26 22 27l-2 5C30 39 30 18 24 18S18 39 4 40Z"/></svg></span><b>反重力 B</b><small>发起原会话</small></div>
+    <div><span class="node hubmark"><svg class="glyph" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 24h28M6 28V5m20 23V5M2 8c7 0 6 9 14 9s7-9 14-9M11 15v9m5-7v7m5-9v9" stroke-width="2.3"/></svg></span><b>Hub</b><small id="taskLabel"></small></div>
+    <div><span class="node codex"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.1" aria-hidden="true"><path d="M13 39C3 39 0 26 7 20 8 8 24 3 32 13 44 11 49 29 40 35 36 41 28 41 23 37c-3 2-7 3-10 2Z"/><path d="m14 19 6 6-6 6m11-1h8"/></svg></span><b>Codex A</b><small>接收原会话</small></div>
+  </div>
+<div class="lanes" id="timeline"></div><div class="key"><span>当前步骤</span><span>后续步骤<span class="tiny">（非实测）</span></span></div>
+<figcaption id="verdict" class="status" aria-live="polite"><strong></strong><small></small></figcaption><div class="action" id="actions"></div></figure>
+<div class="foot"><small id="hint" aria-live="polite"></small><button id="reset">重置演示 ↺</button></div></div></section>
+<details class="advanced"><summary>展开技术细节：原会话寻址、身份复用与故障恢复</summary>
+<section>
+  <div class="title"><h2>各客户端怎么投递？</h2></div>
+  <div class="network">
+    <div class="clients">
+      <button class="client codex" aria-pressed="false">
+        <span class="node codex"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.1" aria-hidden="true"><path d="M13 39C3 39 0 26 7 20 8 8 24 3 32 13 44 11 49 29 40 35 36 41 28 41 23 37c-3 2-7 3-10 2Z"/><path d="m14 19 6 6-6 6m11-1h8"/></svg></span>
+        <b>Codex</b><small>官方 App · queue</small><span class="evidence">原窗输出已实测</span>
+      </button>
+      <button class="client claude" aria-pressed="false">
+        <span class="node claude"><svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="m22 23-17-7 2-4 15 8L12 5l4-2 8 17 1-18 5 1-4 18L38 6l3 4-13 13 17-7 1 5-17 4 17 3-2 5-16-6 12 13-4 3-10-14 3 17-5 1-1-18-7 16-5-3 10-15-16 11-3-5 17-8-17 2v-5Z"/></svg></span>
+        <b>Claude Code</b><small>CLI · 本机收件箱</small><span class="evidence">原窗输出已实测</span>
+      </button>
+      <button class="client agy" aria-pressed="false">
+        <span class="node agy"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="networkPrism" x2="1" y2="0"><stop stop-color="#ed4e39"/><stop offset=".21" stop-color="#eb9b16"/><stop offset=".41" stop-color="#29a569"/><stop offset=".66" stop-color="#2483ff"/><stop offset="1" stop-color="#7644e3"/></linearGradient></defs><path fill="url(#networkPrism)" d="M2 35C13 34 12 8 24 8s11 26 22 27l-2 5C30 39 30 18 24 18S18 39 4 40Z"/></svg></span>
+        <b>Antigravity</b><small>Sidecar · agentapi</small><span class="evidence">空闲唤醒待验</span>
+      </button>
+    </div>
+    <div class="traces" aria-hidden="true">
+      <svg class="trace" viewBox="0 0 840 68" preserveAspectRatio="none">
+        <g stroke="#4384e5"><path d="M140 2v19q0 13 14 13h44q14 0 14 14v19"/><path d="m133 9 7-7 7 7m58 50 7 7 7-7"/></g>
+        <g stroke="#e47f4e"><path d="M420 2v64m-7-57 7-7 7 7m-14 50 7 7 7-7"/></g>
+        <g stroke="#129c90"><path d="M700 2v19q0 13-14 13h-44q-14 0-14 14v19"/><path d="m693 9 7-7 7 7m-86 50 7 7 7-7"/></g>
+      </svg>
+      <span class="trace-tip">↓ 发起请求</span><span class="trace-tip">↑ 原窗接收</span>
+    </div>
+    <div class="hub">
+      <div class="hubtitle"><svg class="glyph" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 24h28M6 28V5m20 23V5M2 8c7 0 6 9 14 9s7-9 14-9M11 15v9m5-7v7m5-9v9" stroke-width="2.3"/></svg><b>AgentDock Hub</b><small>本机自启 · SQLite 持久化</small></div>
+      <div class="hubslots">
+        <div><b class="slot-title"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8.5" cy="10" r="2"/><path d="M5.5 16a3 3 0 0 1 6 0M15 10h4m-4 4h3"/></svg>一次注册</b><small>名字绑定原会话</small></div>
+        <div><b class="slot-title"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7 18-4-7-7-4Z M10 14 21 3"/></svg>按名字投递</b><small>只发给指定目标</small></div>
+        <div><b class="slot-title"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="18" rx="3"/><path d="M9 2h6v5H9ZM8 14l3 3 5-6"/></svg>任务跟踪</b><small>轮次、版本与指纹</small></div>
+      </div>
+    </div>
+    <svg class="trace fork" viewBox="0 0 840 46" preserveAspectRatio="none" stroke="#7479bd" aria-hidden="true"><path d="M260 42v-6q0-11 12-11h68q12 0 12-11V2m-7 7 7-7 7 7M580 42v-6q0-11-12-11h-68q-12 0-12-11V2m-7 7 7-7 7 7"/></svg>
+    <div class="entry">
+      <div><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14a4 4 0 0 1-4 4h-6l-6 4v-4a4 4 0 0 1-3-4V7a4 4 0 0 1 4-4h11a4 4 0 0 1 4 4Z M7 9h9m-9 4h6"/></svg>MCP<small>会话内自然语言</small></div>
+      <div><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>CLI<small>本机终端发消息</small></div>
+    </div>
+  </div>
+  <p class="caption" id="hostTip" aria-live="polite"></p>
+</section>
+<section class="section"><div class="title"><h2>同一个名字，明天还能用吗？</h2><small>身份、连接和任务分开保存</small></div>
+<div class="steps"><div><i><svg aria-hidden="true" viewBox="0 0 24 24" class="glyph"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2m0-13h6m-3-3v6"/></svg></i><b>今天 · 注册</b><small>给 Codex 这条对话<br>取名「评审」</small></div><div><i><svg aria-hidden="true" viewBox="0 0 24 24" class="glyph"><path d="M20 15A9 9 0 0 1 9 3c-10 3-8 18 3 18 4 0 7-3 8-6ZM17 4v5m-2-3h5"/></svg></i><b>结束本轮</b><small>保留名字和任务<br>无需挂起 MCP</small></div><div><i><svg aria-hidden="true" viewBox="0 0 24 24" class="glyph"><path d="m21 3-7 18-4-7-7-4Z M10 14 21 3"/></svg></i><b>明天 · 点名</b><small>「告诉评审继续」<br>仍投给原会话</small></div></div>
+<div class="box"><b>30 秒心跳</b><span>只查服务与可达性，不唤醒模型。原会话需保持可达，搭桥不会重开已退出的应用。</span><b>用户决定断开</b><span>B 的用户同意 → B 发「我要断开」→ A 确认对应通知。保留名字，暂停接收才停收。</span><b>故障恢复</b><span>重启恢复任务记录。投递结果不明时查编号，不自动重发。</span></div>
+<details><summary>查看步骤表与接口约束</summary><table><thead><tr><th>发起方</th><th>当前示例</th><th>状态规则</th></tr></thead><tbody id="rows"></tbody></table><div class="box"><b>register</b><span>名称与「宿主 + 原会话 ID」分别唯一。认不出发件人时先配对，不能猜。</span><b>send</b><span>只转发正文，不附加业务审批。入队或写入收件箱不等于开始工作。</span><b>request</b><span>先写入任务号、发起方和目标，再返回编号。进度不会解除等待。</span><b>review</b><span>按任务号、复核方、版本与文件指纹校验。提出修改 → 重新提交 → 双方确认。</span><b>reply</b><span>按原请求回传，答复和回传分开记。不能自动把本地输出当成回信。</span><b>connect</b><span>仅记住用户选择的默认对象。B 等本地用户时保持连接，任务完成不自动断开。</span></div></details>
+</section></details>
+</main>
+<script>
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
+if (new URLSearchParams(location.search).has('poster')) document.body.classList.add('static');
+// Pause on manual navigation. Reduced motion starts on the hand-off.
+const shots=all('.shot');
+let playing=!matchMedia('(prefers-reduced-motion: reduce)').matches && !document.body.classList.contains('static');
+let beat=playing ? 0 : 3;
+let timer;
+function showBeat(index){
+  clearTimeout(timer);
+  beat=(index+shots.length)%shots.length;
+  shots.forEach((shot,i)=>{shot.style.display=i===beat?'inline':'none'});
+  $('#beatNumber').textContent=`${beat+1} / ${shots.length}`;
+  $('#playBeat').textContent=playing?'暂停':'播放';
+  if(playing && !document.hidden) timer=setTimeout(()=>showBeat(beat+1),2250);
+}
+$('#prevBeat').onclick=()=>{playing=false;showBeat(beat-1)};
+$('#nextBeat').onclick=()=>{playing=false;showBeat(beat+1)};
+$('#playBeat').onclick=()=>{playing=!playing;showBeat(beat)};
+document.addEventListener('visibilitychange',()=>showBeat(beat));
+showBeat(beat);
+const hosts=['Codex：按 thread ID 调用 codex queue。队列编号只证明已入队。','Claude Code：按会话 UUID 解析当前收件地址。已在真实 CLI 终端验证，未覆盖桌面版。','反重力：Sidecar 已执行发送命令，仍要确认空闲原窗口能否自动开始工作。'];let pinned=-1;
+function showHost(i){$('#hostTip').textContent=hosts[i]||'T3 内的 Claude Code 按 T3 线程绑定，原窗口唤醒待验证。'}showHost(-1);
+all('.client').forEach((el,i)=>{el.title=hosts[i];el.onfocus=el.onmouseenter=()=>showHost(i);el.onblur=el.onmouseleave=()=>showHost(pinned);el.onclick=()=>{pinned=pinned===i?-1:i;all('.client').forEach((n,j)=>n.setAttribute('aria-pressed',pinned===j));showHost(pinned)}});
+// `to` and `back` cross the Hub. `local` never sends a message.
+const review = [
+  ['to','提交 v7','投给原线程','B 提交版本和文件指纹。Hub 保存任务 T1 和本轮编号。'],
+  ['local','可以继续聊天','待复核','检查 v7','发起方的 MCP 调用已经返回，任务还在。'],
+  ['back','收到修改意见','要求修改','Codex 针对 v7 提出修改意见。这轮复核没有通过。'],
+  ['local','重跑 v7.1','待重新提交','仍在等新版','本地重跑不会自动把新版发给 Codex。']
+];
+const resubmit = ['to','重新提交 v7.1','复核 v7.1','同一任务 T1，换轮次、版本和文件指纹。'];
+const approval = ['back','请 B 核对原件','通过 v7.1','Codex 确认 v7.1，Hub 记为 reviewer_approved。'];
+const confirmed = ['done','确认 v7.1','联合通过','已确认 v7.1','只有这一版、这一份内容获得双方确认。'];
+const question = [
+  ['to','发出请求 Q1','投给原线程','Hub 记下谁问谁，返回任务号。'],
+  ['local','结束本轮','待答复','开始核对','原会话各自工作。MCP 没有挂起。'],
+  ['local','可做别的事','处理中','还在检查','progress 只更新 Hub 中的状态，不会把进度当成回信发给 B。']
+];
+const answer = ['back','回到原窗口','提交最终答复','A 提交 final_answer。Hub 核对任务和轮次，向原发起窗口另投一条消息。'];
+const send = [
+  ['to','单独核对第三项','按线程 ID 入队','只找用户点名的会话，不自动建立连接。'],
+  ['local','看到入队回执','已入队','尚未确认输出','队列编号只能证明 Codex 接受了消息。']
+];
+const examples = ['请评审单独核对第三项。','问评审：第三项核对完了吗？把结论告诉我。','和评审一起核对这份报告，双方确认同一版再交付。'];
+let mode=2, phase=0, warning='', changedAfterApproval=false;
+function reset(m=mode){mode=m;phase=0;warning='';draw()}
+function act(event){
+  warning='';
+  switch(event){
+    case 'reset': return reset();
+    case 'timeout': warning='超时只说明没等到结果。保留任务，不自动重发。';break;
+    case 'old': warning=phase===0 ? 'v7 已要求修改，不能用旧版确认跳过重新送审。' : '已拒绝。v7 的旧轮次和文件指纹无法用于 v7.1。';break;
+    case 'progress': warning='Hub 只记录进度。反重力窗口没有收到最终答复。';break;
+    case 'revise': changedAfterApproval=phase===2;phase=4;break;
+    case 'failed': phase=5;break;
+    case 'next': phase++;break;
+  }
+  draw();
+}
+function draw(){
+  tabs.forEach((tab,i)=>{
+    tab.setAttribute('aria-selected',i===mode);
+    tab.tabIndex=i===mode ? 0 : -1;
+  });
+  $('#modePanel').setAttribute('aria-labelledby',tabs[mode].id);
+  $('#taskLabel').textContent=['单向消息 M1','请求 Q1','同一任务 T1'][mode];
+  $('#prompt').textContent=examples[mode];
+  let rows=[],future=[],title='',detail='',actions=[],success=false;
+  if(mode===0){
+    rows=send.slice();
+    const output=['done','不用等回信','无需答复','原窗口输出','核对结果留在 Codex 原窗口，发起方没有收到自动答复。'];
+    if(!phase){
+      future=[output];title='消息已入队，工作结果看 Codex 窗口';detail='不创建待答复任务，不要求回信。';actions=[['模拟 Codex 原窗输出','next']];
+    }else{
+      rows.push(output);title='Codex 在原窗口写出了核对结果';detail='结果留在原窗口。反重力无需再接一条消息。';success=true;
+    }
+  }
+  if(mode===1){
+    rows=question.slice();
+    if(!phase){
+      future=[answer];title='Codex 还在检查，反重力可以结束本轮';detail='任务 Q1 保存在本机。报告进度不会唤醒反重力。';
+      actions=[['Codex 提交最终答复','next'],['只报进度','progress'],['模拟超时','timeout']];
+    }else if(phase===1){
+      rows.push(['local','尚未看到答案','已答复','已交答案','任务已记为 answered。向 B 投递答复的回执单独记录。']);
+      future=[['back','收到答案','转交答复','按 Q1 的原发起人寻址。']];title='答案已提交，回传还需单独确认';detail='如果 B 暂停接收，A 仍然可以提交最终答复。';actions=[['模拟送达原窗口','next'],['模拟 B 暂停接收','failed']];
+    }else if(phase===5){
+      rows.push(['local','暂停接收','回传未发出','已交答案','answered 和 not_sent 可以同时成立。']);title='Codex 已答复，反重力没收到';detail='恢复接收后不自动补发。先核对原窗口和回执。';actions=[['重新演示','reset']];
+    }else{
+      rows.push(answer);title='反重力原窗口收到「第三项已核对」';detail='原发起会话可以接着汇报。回信本身不要求再回信。';success=true;
+    }
+  }
+  if(mode===2){
+    rows=review.slice();if(phase>0)rows.push(resubmit);
+    if(phase===0){
+      future=[resubmit,approval,confirmed];title='v7.1 尚未验收，缺少重新提交';detail='旧流程中，反重力已开始交付，Codex 还在等修订版。虚线是新版应走的步骤。';
+      actions=[['重新提交 v7.1','next'],['收到旧版确认','old'],['模拟超时','timeout']];
+    }else if(phase===1){
+      rows.push(['local','等待结论','复核中','核对 v7.1','当前轮次已更新。旧轮次的确认会被拒绝。']);future=[approval,confirmed];title='v7.1 已重提，等待 Codex 的结论';detail='已发出复核请求，双方还没有达成一致。';
+      actions=[['Codex 通过 v7.1','next'],['要求再改','revise'],['收到旧版确认','old'],['模拟超时','timeout']];
+    }else if(phase===2){
+      rows.push(approval);future=[confirmed];title='Codex 已通过，反重力还需核对';detail='核对当前任务、轮次、版本和文件指纹，确保交付件没有再变。';actions=[['反重力确认同版','next'],['文件又变了','revise']];
+    }else if(phase===3){
+      rows.push(approval,confirmed);title='v7.1 已获双方确认';detail='联合验收只覆盖这份文件。原有连接继续保留。';success=true;
+    }else{
+      if(changedAfterApproval) rows.push(approval);
+      else rows.push(['back','收到修改意见','要求再改','A 对 v7.1 提交 revision_required。']);
+      rows.push(['local','准备下一版','未联合通过','需再复核','下一版仍需通过同一任务重新送审。']);title='内容变化后需要重新复核';detail='沿用任务 T1，提交新的版本和文件指纹。';actions=[['从头演示','reset']];
+    }
+  }
+if(success)actions=[['从头演示','reset']];if(warning){detail=warning}
+const hint=()=>{$('#hint').textContent='离线模拟 · 点击任一步查看说明'};hint();$('.key').hidden=!future.length;$('.key').style.display=future.length?'flex':'none';$('#timeline').replaceChildren();$('#rows').replaceChildren();
+for(let [i,[dir,left,mid,rightOrTip,tip]] of [...rows,...future].entries()){const later=i>=rows.length,local=['local','done'].includes(dir),desc=local?tip:rightOrTip;const r=document.createElement('button');r.className=(local?'local '+dir:'turn'+(dir==='back'?' reverse':''))+(later?' next':'');r.innerHTML=local?`<span>${left}</span><b><i></i>${mid}</b><span>${rightOrTip}</span>`:`<span class="send"><em>${left}</em></span><span class="recv"><em>${mid}</em></span>`;let stage=(later?'下一步 · ':'')+(dir==='back'?'A → B':local?'状态':'B → A');r.title=desc;r.setAttribute('aria-label',stage+' '+r.textContent+'。'+desc);r.onmouseenter=r.onfocus=r.onclick=()=>$('#hint').textContent=desc;r.onblur=r.onmouseleave=hint;$('#timeline').append(r);const tr=$('#rows').insertRow();[stage,local?mid:dir==='back'?mid+' → '+left:left+' → '+mid,desc].forEach(s=>tr.insertCell().textContent=s)}
+$('#verdict').className='status'+(success?' ok':'');$('#verdict strong').textContent=title;$('#verdict small').textContent=detail;$('#actions').replaceChildren();for(let [s,e] of actions){let b=document.createElement('button');b.textContent=s;b.onclick=()=>act(e);$('#actions').append(b)}}
+const tabs=all('.choice button');
+tabs.forEach((tab,i)=>{
+  tab.onclick=()=>reset(i);
+  tab.onkeydown=e=>{
+    const next={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:tabs.length-1}[e.key];
+    if(typeof next!=='number') return;
+    e.preventDefault();
+    reset((next+tabs.length)%tabs.length);
+    tabs[mode].focus();
+  };
+});
+$('#reset').onclick=()=>reset();
+draw();
+</script></body></html>
