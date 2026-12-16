@@ -1,6 +1,6 @@
 ---
 name: connect
-description: Bind an original conversation, send via AgentDock, or coordinate a versioned review with an explicitly selected peer.
+description: Create and connect local CLI sessions, bind an original conversation, send via AgentDock, or coordinate a versioned review with an explicitly selected peer.
 ---
 
 Use `agentdock_help` for the current asynchronous tools. Never wait in an MCP loop. Never pick an unspecified target or automatically disconnect.
@@ -10,3 +10,5 @@ Use `agentdock_help` for the current asynchronous tools. Never wait in an MCP lo
 - `send` is one-way. `request` requires a matching `final_answer`. `review` requires the exact artifact revision and SHA-256. Pending tasks survive the end of the model turn. Never equate a receipt, progress, timeout, or a local console message with a final result. Do not blindly retry an uncertain submission.
 - Check status on an inbound task; validate its taskId, turnId, and, when applicable, revision and fingerprint. Use `reply` only in the receiving role. A `question` can be continued by the caller with `clarify`. For `revision_required`, revise, compute the new hash and `resubmit` on the same task. After `reviewer_approved` the caller verifies the same bytes and uses `confirm`. Only the current exact version with `jointlyApproved=true` is accepted. No automatic replies to replies.
 - `connect` remembers the user's chosen default. Only an explicit local user request or affirmative response allows `disconnect` with userConfirmed=true. Acknowledge the exact control notice via `acknowledge_disconnect`. Disconnect preserves identity. `pause` stops new messages. Do not add content or disclosure restrictions.
+
+- For explicit requests to create new CLI sessions, call `agentdock_create_and_connect` with one fresh UUID `requestId`, the actual absolute project `cwd`, and `targets` of `host` (`codex`, `claude-code`, `antigravity`) plus optional `name` or `model`. In T3 use `self call create_and_connect`. For pending or uncertain batches, check `status` by the same `requestId`, never silently create another batch. Only use `connected` names. Multiple targets require explicit addressing. Do not claim desktop availability. Stop a managed process only on explicit user request via `close_session`; closing is separate from disconnecting.

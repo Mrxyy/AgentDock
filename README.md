@@ -1,10 +1,24 @@
 # AgentDock · 搭桥
 
-**让 Codex、Claude Code 和 Antigravity 里已有的会话，互相发消息、接着干活。**
+**连接 Codex、Claude Code 和 Antigravity 的已有会话，也可以一句话创建新的 CLI 会话，让它们一起干活。**
 
 ![Codex 发现 v7 漏了一行，Claude Code 补跑全量数据，Antigravity 修订后重提，双方确认 v7.1。](docs/images/collaboration.gif)
 
 ## 使用场景
+
+### 创建并连接 · Create & Connect（仅 CLI）
+
+在已接入 AgentDock 的 Claude Code 里说：
+
+> **你：** 在当前项目里，帮我新建一个 Codex 和一个 Antigravity 会话，连上它们。
+>
+> **Claude Code：** 已连接 `codex-a83f2190` 和 `antigravity-b72e9301`。
+>
+> **你：** 让 Codex 检查刚才的修改，Antigravity 跑测试，分别回信。
+
+以上名称仅为示例。AgentDock 在后台启动本机已安装并登录的 `codex`、`claude` 或 `agy`，自动命名、配对和连接。新会话只做初始化，不复制原聊天，不打开桌面 App。创建和任务执行会使用对应 CLI 的模型额度。[前置配置、权限与关闭方式](docs/DELIVERY.md#创建并连接-cli-会话)。
+
+### 连接已有会话
 
 **在 Codex 里，打开之前跑数据的对话。**
 
@@ -34,25 +48,25 @@
 
 **Claude Code / T3 Code 里的 Claude Code**：将以下 JSON 保存到项目根目录的 `.mcp.json`。已有 `mcpServers` 时，只添加 `agentdock` 这一项。
 
-**Antigravity**：在 MCP 设置中合并同一份 JSON，并按[安装指南](docs/DELIVERY.md)启用 Sidecar。
+**Antigravity CLI**：在 `agy` 的 MCP 配置中按下方 JSON 配好名为 `agentdock` 的服务。仅向已有的 **Antigravity App** 会话投递时，才需按[安装指南](docs/DELIVERY.md)启用 Sidecar。
 
 ```json
 {
   "mcpServers": {
     "agentdock": {
       "command": "npx",
-      "args": ["-y", "agentdock-local@1.0.0-beta.3", "mcp"]
+      "args": ["-y", "agentdock-local@1.0.0-beta.4", "mcp"]
     }
   }
 }
 ```
 
-**Codex 官方 App**：在项目的 `.codex/config.toml` 中添加以下配置，并确认本机支持 `codex queue`。
+**Codex CLI / 官方 App**：在项目的 `.codex/config.toml` 中添加以下配置，并确认本机支持 `codex queue`。
 
 ```toml
 [mcp_servers.agentdock]
 command = "npx"
-args = ["-y", "agentdock-local@1.0.0-beta.3", "mcp"]
+args = ["-y", "agentdock-local@1.0.0-beta.4", "mcp"]
 ```
 
 ### 2. 重新加载 MCP

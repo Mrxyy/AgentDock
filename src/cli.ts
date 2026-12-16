@@ -20,6 +20,7 @@ const usage = `AgentDock ${VERSION} · async original-session messaging
   agentdock mcp                        Start MCP; automatically manages local Hub
   agentdock self check | self bind [NAME] | self connect NAME  From T3 Claude Code Bash only
   agentdock self call METHOD            Same JSON on stdin, no credential needed
+  agentdock self call create_and_connect  JSON: requestId, absolute cwd, targets [{host,name?,model?}]
   agentdock register HOST UUID [NAME]  Pair with that original window
   agentdock list | status NAME | status --message UUID
   agentdock send NAME MESSAGE          One-way Shell message
@@ -39,7 +40,12 @@ async function transport(needsT3: boolean, signal?: AbortSignal) {
   }
   signal?.throwIfAborted();
   const { rpc } = await import('./transport.js');
-  return { dir: paths.dir, call: (method: string, input: unknown) => rpc(paths.socket, method, input, signal) };
+  return { dir: paths.dir, call: (method: string, input: unknown) => {
+    if (!health.managedCli && (method === 'create_and_connect' || method === 'close_session' || (method === 'status' && (input as any)?.requestId))) {
+      throw new Error('Upgrade AgentDock Hub: reload all MCP clients, then allow the old managed Hub 100 idle seconds. No CLI started.');
+    }
+    return rpc(paths.socket, method, input, signal);
+  } };
 }
 
 async function invoke(method: string, input: unknown, signal?: AbortSignal) {
@@ -74,15 +80,15 @@ async function self(args: string[]) {
   } else if (op === 'call' && arg && isSelfMethod(arg)) {
     method = arg; payload = readInput();
     if (Object.hasOwn(payload, 'connectionToken')) throw new Error('self call does not accept credentials');
-    // Only connect can create an identity here. Validate before that side effect.
-    // All other calls require an existing binding and use the Hub's strict schemas.
+    // Validate before auto-binding the current T3 conversation.
+    if (method === 'create_and_connect') payload = schemas.create_and_connect.omit({ connectionToken: true }).parse(payload);
     if (method === 'connect') payload = schemas.connect.omit({ connectionToken: true }).parse(payload);
   } else if (op === 'bind') {
     method = 'bind'; payload = {};
   } else throw new Error(usage);
   const requested = op === 'bind' && arg ? name.parse(arg) : undefined;
   const hub = await transport(true);
-  const create = method === 'bind' || method === 'connect';
+  const create = method === 'bind' || method === 'connect' || method === 'create_and_connect';
   const key = localKey(hub.dir, create);
   const proof = localProof(key, threadId, create ? `bind:${requested ?? ''}` : 'lookup');
   const binding = await hub.call('t3_local', { threadId, name: requested, create, proof });
@@ -96,7 +102,7 @@ const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'";
 const homeEnv = process.env.AGENTDOCK_HOME ? `AGENTDOCK_HOME=${quote(process.env.AGENTDOCK_HOME)} ` : '';
 const localCommand = `${homeEnv}${quote(process.execPath)} ${quote(cli)} self`;
 const guide = `${instructions}
-T3 Claude Code only: run ${localCommand} check in THIS chat's Bash tool. If verified, run ${localCommand} connect 'EXACT_TARGET' on user connect; it binds locally and reuses the T3 identity. For registration use ${localCommand} bind [NAME]. For subsequent JSON operations use ${localCommand} call METHOD (stdin JSON without connectionToken). Do not ask for UUID, call register, or wait for a self-pairing message in T3. No credentials in the response. If check fails do not guess an identity.`;
+T3 Claude Code only: run ${localCommand} check in THIS chat's Bash tool. If verified, run ${localCommand} connect 'EXACT_TARGET' on user connect; it binds locally and reuses the T3 identity. For new CLI sessions use ${localCommand} call create_and_connect with requestId, absolute cwd and targets via stdin; this binds locally. For registration use ${localCommand} bind [NAME]. For subsequent JSON operations use ${localCommand} call METHOD (stdin JSON without connectionToken). Do not ask for UUID, call register, or wait for a self-pairing message in T3. No credentials in the response. If check fails do not guess an identity.`;
 
 async function mcp() {
   const paths = runtimePaths();
@@ -127,9 +133,9 @@ async function mcp() {
     messages: [{ role: 'user' as const, content: { type: 'text' as const, text: guide } }]
   }));
   // Never keep a pre-T3 managed Hub alive indefinitely during an upgrade.
-  if (health.t3Local !== true) return server.connect(new StdioServerTransport());
+  if (!health.managedCli || health.t3Local !== true) return server.connect(new StdioServerTransport());
   const timer = setInterval(() => {
-    void hubHealth(paths.socket).then(h => { if (h.t3Local !== true) clearInterval(timer); }).catch(() => {});
+    void hubHealth(paths.socket).then(h => { if (!h.managedCli || h.t3Local !== true) clearInterval(timer); }).catch(() => {});
   }, 30000);
   timer.unref();
   server.server.onclose = () => clearInterval(timer);

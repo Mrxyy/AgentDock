@@ -111,7 +111,7 @@ test('T3 shared MCP guides only, two local identities, exact connect and answer 
   try {
     await mcp.connect(new StdioClientTransport({ command: process.execPath, args: [cli, 'mcp'], env, stderr: 'pipe' }));
     const tools = (await mcp.listTools()).tools;
-    assert.equal(tools.length, 18); assert(!tools.some(tool => tool.name.includes('t3_local')));
+    assert.equal(tools.length, 20); assert(!tools.some(tool => tool.name.includes('t3_local')));
     const guide = await mcp.callTool({ name: 'agentdock_connect', arguments: { target: 'Codex A' } });
     const hint = JSON.parse((guide.content as {text:string}[])[0]!.text);
     assert.equal(hint.status, 'local_action_required'); assert.equal(hint.connected, false);

@@ -7,7 +7,7 @@ import { sendToT3 } from './t3.js';
 import type { Address } from './protocol.js';
 
 const run = promisify(execFile);
-export type Receipt = { status: 'queued' | 't3_submitted' | 'written_to_claude_inbox' | 'agentapi_exited_ok' | 'not_sent' | 'unknown'; hostMessageId?: string; detail?: string };
+export type Receipt = { status: 'cli_submitted' | 'queued' | 't3_submitted' | 'written_to_claude_inbox' | 'agentapi_exited_ok' | 'not_sent' | 'unknown'; hostMessageId?: string; detail?: string };
 export type Sender = (target: Address, body: string) => Promise<Receipt>;
 export type Presence = 'online' | 'busy' | 'offline' | 'unknown';
 

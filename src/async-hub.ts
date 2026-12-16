@@ -5,6 +5,9 @@ import { address, descriptions, instructions, schemas, localBinding, type Addres
 import { digest, Registry, type Agent, type Link } from './registry.js';
 import { advance, newTask, taskView, type Task } from './tasks.js';
 
+import { Managed } from './managed.js';
+import type { Launcher } from './cli-session.js';
+
 const SHELL = 'shell';
 type EventCommand = Extract<Command, { method: 'send' | 'request' | 'review' | 'reply' | 'clarify' | 'resubmit' | 'confirm' | 'disconnect' | 'acknowledge_disconnect' }>;
 type Destination = Address & { agentId?: string };
@@ -18,26 +21,33 @@ export class AsyncHub {
   private presence = new Map<string, Presence>();
   private checking?: Promise<void>;
   private observedAt = 0;
-  constructor(private dir: string, private send: Sender = deliver) { this.store = new Registry(dir); }
-  get busy() { return this.queues.size > 0; }
+  private managed: Managed;
+  constructor(private dir: string, private send: Sender = deliver, launch?: Launcher) {
+    this.store = new Registry(dir);
+    this.managed = new Managed(this.store, dir, launch);
+  }
+  get busy() { return this.managed.busy || this.queues.size > 0; }
   async close() {
+    this.managed.shutdown();
     await Promise.allSettled([...this.queues.values()]);
     this.store.close();
   }
   heartbeat() {
-    if (!this.checking) this.checking = probe(this.store.agents().filter(a => !a.paused)).then(map => {
+    if (!this.checking) this.checking = probe(this.store.agents().filter(a => !a.paused && !this.managed.presence(a))).then(map => {
       this.presence = map; this.observedAt = Date.now();
     }).finally(() => { this.checking = undefined; });
     return this.checking;
   }
   private view(a: Agent) {
+    const managed = this.managed.presence(a);
+    if (managed) return { name: a.name, host: a.host, transport: 'cli', status: a.paused ? 'paused' : managed, checkedAt: Date.now() };
     const fresh = Date.now() - this.observedAt < 60000;
     const presence = fresh ? this.presence.get(`${a.host}:${a.sessionId}`) : undefined;
     return { name: a.name, host: a.host, status: a.paused ? 'paused' : presence ?? 'unknown', checkedAt: presence ? this.observedAt : null };
   }
   private status(p: Input<'status'>) {
     const a = p.connectionToken ? this.store.authenticate(p.connectionToken) : undefined;
-    if ([p.target, p.taskId, p.messageId].filter(Boolean).length > 1) throw new Error('Select only one status query');
+    if ([p.target, p.taskId, p.messageId, p.requestId].filter(Boolean).length > 1) throw new Error('Select only one status query');
     if (p.messageId) {
       const d = this.store.delivery(p.messageId);
       const actor = a?.agentId ?? SHELL;
@@ -46,13 +56,17 @@ export class AsyncHub {
     }
     if (p.target) return this.view(this.peer(p.target));
     if (!a) throw new Error('Specify a target, a Shell messageId or your own connectionToken');
+    if (p.requestId) return this.managed.status(a.agentId, p.requestId);
     if (p.taskId) {
       const t = this.store.task(p.taskId, a.agentId);
       return { ...taskView(t), role: a.agentId === t.caller ? 'caller' : 'receiver', history: this.store.history(t.taskId) };
     }
     const link = this.store.link(a.agentId);
-    const notices = this.store.all<Link>('SELECT * FROM links WHERE receiver=? AND noticeId IS NOT NULL', a.agentId);
+    const notices = this.store.all<Link>('SELECT * FROM (SELECT * FROM links UNION ALL SELECT * FROM extra_links) WHERE receiver=? AND noticeId IS NOT NULL', a.agentId);
+    const additional = this.store.all<Link>('SELECT * FROM extra_links WHERE caller=?', a.agentId);
+
     return { ...this.view(a), agentId: a.agentId, connection: link ? { connectionId: link.connectionId, target: this.store.agent(link.receiver).name, noticeId: link.noticeId } : null,
+      additionalConnections: additional.map(l => ({ connectionId: l.connectionId, target: this.store.agent(l.receiver).name, noticeId: l.noticeId })),
       notices: notices.map(l => ({ connectionId: l.connectionId, noticeId: l.noticeId, from: this.store.agent(l.caller).name })), tasks: this.store.recent(a.agentId) };
   }
   private peer(name?: string, a?: Agent) {
@@ -68,7 +82,7 @@ export class AsyncHub {
     const job = Promise.resolve(this.queues.get(key)).then(async (): Promise<Receipt> => {
       const current = this.store.bound(target);
       if (!pairing && (current?.paused || current?.agentId !== target.agentId)) return { status: 'not_sent', detail: 'Binding paused or changed' };
-      try { return await this.send({ host: target.host, sessionId: target.sessionId }, body); }
+      try { return await (this.managed.route(target, body) ?? this.send({ host: target.host, sessionId: target.sessionId }, body)); }
       catch { return { status: 'unknown' }; }
     }).then(receipt => {
       if (messageId) this.store.finish(messageId, receipt);
@@ -99,17 +113,20 @@ export class AsyncHub {
         event.action = 'Check agentdock_status for this task. Reply with agentdock_reply and this turnId. Progress is not final.';
       }
     } else if (cmd.method === 'disconnect') {
-      const link = this.store.link(actor);
+      const table = this.store.link(actor)?.connectionId === cmd.input.connectionId ? 'links' : 'extra_links';
+      const link = this.store.one<Link>(`SELECT * FROM ${table} WHERE caller=? AND connectionId=?`, actor, cmd.input.connectionId);
       if (!link || link.connectionId !== cmd.input.connectionId || link.noticeId) throw new Error('No matching active connection');
       const noticeId = randomUUID();
       target = this.store.agent(link.receiver);
-      this.store.run('UPDATE links SET noticeId=? WHERE caller=?', noticeId, actor);
+      this.store.run(`UPDATE ${table} SET noticeId=? WHERE connectionId=?`, noticeId, link.connectionId);
       event = { type: 'disconnect_requested', connectionId: link.connectionId, noticeId, action: 'agentdock_acknowledge_disconnect' };
       body = '我要断开';
     } else if (cmd.method === 'acknowledge_disconnect') {
       const { connectionId, noticeId } = cmd.input;
-      const link = this.store.one<Link>('DELETE FROM links WHERE connectionId=? AND receiver=? AND noticeId=? RETURNING *', connectionId, actor, noticeId);
+      const link = this.store.one<Link>('DELETE FROM links WHERE connectionId=? AND receiver=? AND noticeId=? RETURNING *', connectionId, actor, noticeId)
+        ?? this.store.one<Link>('DELETE FROM extra_links WHERE connectionId=? AND receiver=? AND noticeId=? RETURNING *', connectionId, actor, noticeId);
       if (!link) throw new Error('Unknown or stale disconnect notice');
+      this.store.run(`UPDATE cli_sessions SET connectionId=NULL,state=CASE WHEN state='connected' THEN 'disconnected' ELSE state END WHERE connectionId=?`, connectionId);
       target = this.store.agent(link.caller);
       event = { type: 'disconnected', connectionId, noticeId };
       body = '已确认断开，保留身份。';
@@ -195,18 +212,29 @@ export class AsyncHub {
         if (cmd.method === 'list' || cmd.input.target) await this.heartbeat();
         return cmd.method === 'list' ? this.store.agents().map(a => this.view(a)) : this.status(cmd.input);
       }
+      case 'create_and_connect': return this.managed.create(this.store.authenticate(cmd.input.connectionToken), cmd.input);
+      case 'close_session': return this.managed.close(this.store.authenticate(cmd.input.connectionToken).agentId, cmd.input.target);
       case 'connect': {
         const a = this.store.authenticate(cmd.input.connectionToken);
         const peer = this.peer(cmd.input.target, a);
+        if (this.managed.presence(peer) === 'offline') throw new Error('Managed CLI is offline');
+        const extra = this.store.one<Link>('SELECT * FROM extra_links WHERE caller=? AND receiver=?', a.agentId, peer.agentId);
+        if (extra && !extra.noticeId) return { connectionId: extra.connectionId, target: peer.name, status: 'connected', default: false };
+        if (extra) throw new Error('Acknowledge the pending disconnect first');
         const old = this.store.link(a.agentId);
         if (old && (old.receiver !== peer.agentId || old.noticeId)) throw new Error('Disconnect and acknowledge the existing connection first');
         const connectionId = old?.connectionId ?? randomUUID();
-        if (!old) this.store.run('INSERT INTO links VALUES(?,?,?,NULL)', connectionId, a.agentId, peer.agentId);
+        if (!old) this.store.transaction(() => {
+          this.store.run('INSERT INTO links VALUES(?,?,?,NULL)', connectionId, a.agentId, peer.agentId);
+          this.store.run(`UPDATE cli_sessions SET connectionId=?,state='connected' WHERE owner=? AND host=? AND sessionId=? AND state='disconnected'`,
+            connectionId, a.agentId, peer.host, peer.sessionId);
+        });
         return { connectionId, target: peer.name, status: 'connected' };
       }
       case 'unregister': case 'enable': case 'pause': {
         const a = this.store.authenticate(cmd.input.connectionToken);
         if (cmd.method === 'unregister') {
+          if (this.store.one(`SELECT 1 FROM cli_sessions WHERE (owner=? OR (host=? AND sessionId=?)) AND state IN ('starting','pairing','connected','disconnected')`, a.agentId,a.host,a.sessionId)) throw new Error('Close managed CLI sessions before unregistering');
           this.store.transaction(() => this.store.remove(a));
           return { status: 'unregistered' };
         }

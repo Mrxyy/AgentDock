@@ -32,6 +32,15 @@ export class Registry {
         code TEXT PRIMARY KEY, host TEXT, sessionId TEXT, name TEXT UNIQUE, expires INTEGER, UNIQUE(host,sessionId));
       CREATE TABLE IF NOT EXISTS links (
         connectionId TEXT PRIMARY KEY, caller TEXT UNIQUE, receiver TEXT, noticeId TEXT UNIQUE);
+      CREATE TABLE IF NOT EXISTS extra_links (
+        connectionId TEXT PRIMARY KEY, caller TEXT, receiver TEXT, noticeId TEXT UNIQUE, UNIQUE(caller, receiver));
+      CREATE TABLE IF NOT EXISTS cli_sessions (
+        requestId TEXT, slot INTEGER, owner TEXT NOT NULL, digest TEXT NOT NULL, host TEXT NOT NULL,
+        name TEXT NOT NULL, sessionId TEXT, state TEXT NOT NULL, detail TEXT, connectionId TEXT,
+        PRIMARY KEY(requestId,slot), UNIQUE(host,sessionId));
+      CREATE UNIQUE INDEX IF NOT EXISTS cli_reservations ON cli_sessions(name) WHERE state IN ('starting','pairing');
+      DELETE FROM challenges WHERE EXISTS (SELECT 1 FROM cli_sessions AS s WHERE s.state='pairing' AND s.host=challenges.host AND s.sessionId=challenges.sessionId AND s.name=challenges.name);
+      UPDATE cli_sessions SET state='offline',detail='Hub restarted; original CLI unavailable' WHERE state IN ('starting','pairing','connected','disconnected');
       CREATE TABLE IF NOT EXISTS tasks (
         taskId TEXT PRIMARY KEY, caller TEXT, receiver TEXT, data TEXT NOT NULL, updated INTEGER);
       CREATE TABLE IF NOT EXISTS deliveries (
@@ -53,6 +62,7 @@ export class Registry {
       return value;
     } catch (err) { this.db.exec('ROLLBACK'); throw err; }
   }
+  reserved(name: string) { return this.one("SELECT 1 FROM cli_sessions WHERE name=? AND state IN ('starting','pairing')", name); }
   agents() { return this.all<Agent>('SELECT agentId,name,host,sessionId,paused FROM agents ORDER BY name'); }
   named(name: string) { return this.one<Agent>('SELECT agentId,name,host,sessionId,paused FROM agents WHERE name=?', name); }
   bound(a: Address) { return this.one<Agent>('SELECT agentId,name,host,sessionId,paused FROM agents WHERE host=? AND sessionId=?', a.host, a.sessionId); }
@@ -77,17 +87,17 @@ export class Registry {
     if (!create) throw new Error('Run self bind or self connect in this T3 chat first');
     const agentId = randomUUID();
     const name = requested ?? `t3-${agentId.slice(0, 8)}`;
-    if (this.named(name) || this.one('SELECT 1 FROM challenges WHERE name=? AND expires>?', name, Date.now())) throw new Error('Name taken; choose another name');
+    if (this.reserved(name) || this.named(name) || this.one('SELECT 1 FROM challenges WHERE name=? AND expires>?', name, Date.now())) throw new Error('Name taken; choose another name');
     this.run('INSERT INTO agents(agentId,name,host,sessionId,credential) VALUES(?,?,?,?,?)', agentId, name, 't3', threadId, digest(tokenFor(agentId)));
     return { name, agentId, created: true };
   }
   // The initiating process never receives the challenge or the target capability.
-  challenge(input: Input<'register'>) {
+  challenge(input: Input<'register'>, managed = false) {
     const known = this.bound(input);
     if (known && input.name && known.name !== input.name) throw new Error(`This original conversation is already bound to ${known.name}`);
     if (known && !input.recover) return { name: known.name, code: null };
     const name = known?.name ?? input.name ?? `${input.host}-${randomUUID().slice(0, 8)}`;
-    if (!known && this.named(name)) throw new Error('Name taken; choose another name');
+    if (!known && (this.named(name) || (!managed && this.reserved(name)))) throw new Error('Name taken; choose another name');
     this.run('DELETE FROM challenges WHERE expires<=?', Date.now());
     const code = secret();
     const written = this.run('INSERT OR IGNORE INTO challenges VALUES(?,?,?,?,?)', digest(code), input.host, input.sessionId, name, Date.now() + 300000);
@@ -106,6 +116,7 @@ export class Registry {
   remove(a: Agent) {
     this.run('DELETE FROM challenges WHERE host=? AND sessionId=?', a.host, a.sessionId);
     this.run('DELETE FROM links WHERE caller=? OR receiver=?', a.agentId, a.agentId);
+    this.run('DELETE FROM extra_links WHERE caller=? OR receiver=?', a.agentId, a.agentId);
     this.run(`UPDATE tasks SET data=json_set(data,'$.state','cancelled') WHERE (caller=? OR receiver=?)
       AND json_extract(data,'$.state') NOT IN ('approved','answered','failed','rejected')`, a.agentId, a.agentId);
     this.run('DELETE FROM agents WHERE agentId=?', a.agentId);
