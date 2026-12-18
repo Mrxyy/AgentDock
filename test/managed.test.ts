@@ -23,6 +23,7 @@ function setup(t: TestContext) {
     started++; deaths.set(name, end); messages.set(name, []);
     const sid = randomUUID();
     if (name === 'missing') throw new Error('mock missing command');
+    if (name === 'legacy') end('Cannot start claude; check installation and PATH');
     return { busy: false, ready: Promise.resolve(sid), stop() { end('exit'); }, async submit(body) {
       if (body.startsWith('[AgentDock pairing]')) {
         assert(body.includes(sid));
@@ -90,6 +91,19 @@ test('closed, crashed and restarted CLI routes never fall back to apps or respaw
   assert.deepEqual(snap.connections.map((r:any)=>r.status),['closed','offline','offline']);
   for (const target of ['A','B','C']) assert.equal((await h.call('send',{...a,target,message:'test'})).receipt.status,'not_sent');
   assert.equal(h.fallback,2);
+});
+
+test('beta.4 launch failure retries survive restarts, never replay pairing failures or stale attempts', async t => {
+  const h = setup(t); const a = await h.actor('owner');
+  const p = {...a, requestId:randomUUID(), cwd:h.dir, targets:[{host:'claude-code',name:'legacy'}, {host:'codex',name:'unclaimed'}]};
+  const first = await h.call('create_and_connect',p);
+  assert.equal(first.nextRetryAttempt,1); assert.equal(h.started,2);
+  const retry = {...p,retryAttempt:1};
+  const result = await h.call('create_and_connect',retry);
+  assert.equal(result.nextRetryAttempt,2); assert.equal(h.started,3);
+  await h.restart();
+  assert.deepEqual(await h.call('create_and_connect',retry),result);
+  assert.equal(h.started,3);
 });
 
 test('only authenticated callers, absolute existing cwd and strict CLI targets can start a process',async t=>{

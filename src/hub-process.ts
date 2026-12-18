@@ -4,7 +4,7 @@ import { lstatSync, openSync, closeSync, writeFileSync, readFileSync, unlinkSync
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-export interface HubHealth { service: 'agentdock'; protocol: 7; pid: number; managed: boolean; asyncTasks: 1; t3Local?: boolean; managedCli?: boolean }
+export interface HubHealth { service: 'agentdock'; protocol: 7; pid: number; managed: boolean; asyncTasks: 1; t3Local?: boolean; managedCli?: boolean; version?: string; busy?: boolean }
 
 /** Private Unix health check. No registration, credentials, or user content. */
 export function hubHealth(socket: string): Promise<HubHealth> {

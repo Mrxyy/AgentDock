@@ -1,3 +1,4 @@
+import { commands, resolveCli } from './cli-discovery.js';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
@@ -18,7 +19,6 @@ export type Launcher = (target: CliTarget & { name: string }, cwd: string, home:
 const tools = ['agentdock_claim', 'agentdock_status', 'agentdock_reply', 'agentdock_acknowledge_disconnect'];
 const streams = ['--input-format', 'stream-json', '--output-format', 'stream-json'];
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
-const commands = { codex: 'codex', 'claude-code': 'claude', antigravity: 'agy' };
 
 // One private stdio stream per new CLI. No terminal scraping, shell interpolation,
 // transcript persistence, resume, or use of the desktop application's sockets.
@@ -31,12 +31,10 @@ export const launchCli: Launcher = ({ host, model, name }, cwd, home, ended, tur
         '--mcp-config', JSON.stringify({ mcpServers: { agentdock: server } }),
         '--allowedTools', tools.map(t => `mcp__agentdock__${t}`).join(','), ...modelArgs]
     : [...streams, '--settings', JSON.stringify({ permissions: { allow: tools.map(t => `mcp(agentdock/${t})`) } }), ...modelArgs];
-  const env: NodeJS.ProcessEnv = { AGENTDOCK_HOME: home };
-  for (const k of ['PATH','HOME','TMPDIR','LANG','LC_ALL','CODEX_HOME']) if (process.env[k]) env[k] = process.env[k];
-  // Only resolve host binaries from absolute search paths, never from the target project.
-  env.PATH = (env.PATH ?? '/usr/local/bin:/usr/bin:/bin').split(':').filter(p => p.startsWith('/')).join(':');
-  if (!env.PATH) throw new Error('No absolute CLI search path');
-  const child = spawn(commands[host], args, { cwd, env, stdio: ['pipe','pipe','ignore'] });
+  const { executable, PATH } = resolveCli(host);
+  const env: NodeJS.ProcessEnv = { AGENTDOCK_HOME: home, PATH };
+  for (const k of ['HOME','TMPDIR','LANG','LC_ALL','CODEX_HOME']) if (process.env[k]) env[k] = process.env[k];
+  const child = spawn(executable, args, { cwd, env, stdio: ['pipe','pipe','ignore'] });
   let resolve!: (sid: string) => void, reject!: (error: Error) => void;
   const ready = new Promise<string>((yes, no) => { resolve = yes; reject = no; });
   let sid = '', stopped = false, busy = false, seq = 0, activeTurn = '';
@@ -60,7 +58,7 @@ export const launchCli: Launcher = ({ host, model, name }, cwd, home, ended, tur
     busy = false; activeTurn = ''; release?.(); turn(success);
   }
   const fail = () => stop('CLI stream failed; check login, model and MCP configuration');
-  child.on('error', () => stop('Cannot start ' + commands[host] + '; check installation and PATH'));
+  child.on('error', () => stop(child.pid ? 'CLI process error' : `CLI_SPAWN_FAILED: ${commands[host]}; check permissions, interpreter and cwd`));
   child.once('exit', () => stop('CLI exited; no automatic resume'));
   child.stdout.once('end', () => stop('CLI stream closed'));
   child.stdin.on('error', fail); child.stdout.on('error', fail);

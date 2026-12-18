@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { realpathSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { launchCli, type Launcher, type Session } from './cli-session.js';
+import { CliLookupError, commands } from './cli-discovery.js';
 import { digest, Registry, type Agent } from './registry.js';
 import type { Address, Input, CliTarget } from './protocol.js';
 import type { Receipt } from './adapters.js';
@@ -40,12 +41,30 @@ export class Managed {
     }
     return Promise.resolve({ status: 'not_sent', detail: 'Managed CLI unavailable' });
   }
+  private attempt(requestId: string) {
+    return this.db.one<{attempt: number}>('SELECT attempt FROM cli_retries WHERE requestId=?', requestId)?.attempt ?? 0;
+  }
+  private taken(name: string) {
+    return this.db.named(name) || this.db.reserved(name) || this.db.one('SELECT 1 FROM challenges WHERE name=? AND expires>?', name, Date.now());
+  }
+  // Never replay an uncertain launch, a paired identity, or a business turn.
+  private launchFailure(r: Row) {
+    if (r.state !== 'failed' || r.sessionId || r.connectionId || !r.detail) return;
+    if (r.detail === `Cannot start ${commands[r.host]}; check installation and PATH`) return 'CLI_SPAWN_FAILED'; // beta.4
+    return /^(CLI_NOT_FOUND|CLI_NOT_EXECUTABLE|CLI_SPAWN_FAILED):/.exec(r.detail)?.[1];
+  }
   status(owner: string, requestId: string) {
     const rows = this.rows(requestId);
     if (!rows.length || rows[0]!.owner !== owner) throw new Error('Unknown creation for this participant');
-    return { requestId, connections: rows.map(({ host, name, state, detail, connectionId }) => ({
-      host, name, transport: 'cli', status: state, ...(detail ? { detail } : {}), ...(connectionId ? { connectionId } : {})
-    })) };
+    const connections = rows.map(r => {
+      const { host, name, state, detail, connectionId } = r;
+      const code = this.launchFailure(r);
+      return { host, name, transport: 'cli', status: state, ...(detail ? { detail } : {}), ...(connectionId ? { connectionId } : {}),
+        ...(code ? { code, retryable: !this.taken(name) } : {}) };
+    });
+    const retryable = connections.some(c => c.retryable) && !rows.some(r => ['starting','pairing','unknown'].includes(r.state));
+    return { requestId, connections, ...(retryable ? { nextRetryAttempt: this.attempt(requestId) + 1,
+      nextAction: 'Check agentdock_doctor. Only after user approval retry the identical batch with retryAttempt. Never bypass AgentDock.' } : {}) };
   }
   close(owner: string, target: string) {
     const a = this.db.named(target);
@@ -62,14 +81,25 @@ export class Managed {
     const prior = this.rows(requestId)[0];
     if (prior) {
       if (prior.owner !== a.agentId || prior.digest !== hash) throw new Error('Creation ID conflict');
-      return this.status(a.agentId, requestId);
-    }
+      const snapshot = this.status(a.agentId, requestId);
+      if (!p.retryAttempt || p.retryAttempt <= this.attempt(requestId)) return snapshot;
+      if (p.retryAttempt !== snapshot.nextRetryAttempt) throw new Error('Not a retryable attempt; check status with original requestId');
+    } else if (p.retryAttempt) throw new Error('Unknown creation; no retry started');
     let root: string;
     try { root = realpathSync(cwd); if (!statSync(root).isDirectory()) throw new Error(); }
     catch { throw new Error('Choose an existing absolute project directory'); }
     this.db.transaction(() => {
+      if (p.retryAttempt) {
+        // Persist the attempt and reserve only eligible names before any child is spawned.
+        this.db.run('INSERT OR REPLACE INTO cli_retries(requestId,attempt) VALUES(?,?)', requestId, p.retryAttempt);
+        for (const r of this.rows(requestId)) {
+          if (!this.launchFailure(r) || this.taken(r.name)) continue;
+          this.db.run("UPDATE cli_sessions SET state='starting', detail=NULL WHERE requestId=? AND slot=?", requestId, r.slot);
+        }
+        return;
+      }
       targets.forEach(({host, name = `${host}-${randomUUID().slice(0,8)}`}, slot) => {
-        const taken = this.db.named(name) || this.db.reserved(name) || this.db.one('SELECT 1 FROM challenges WHERE name=? AND expires>?', name, Date.now());
+        const taken = this.taken(name);
         this.db.run('INSERT INTO cli_sessions(requestId,slot,owner,digest,host,name,state,detail) VALUES(?,?,?,?,?,?,?,?)',
           requestId, slot, a.agentId, hash, host, name, taken ? 'failed' : 'starting', taken ? 'Name taken' : null);
       });
@@ -128,7 +158,7 @@ export class Managed {
           const result = await session!.submit(`[AgentDock pairing] ${r.name} · ${r.host}:${sessionId}\nagentdock_claim(pairingCode="${code}")\n${pairing}`);
           if (result.status !== 'cli_submitted') finish('unknown', 'Pairing write unconfirmed');
         }).catch(() => finish('failed', 'Unable to initialize unique CLI identity'));
-      } catch { finish('failed', 'Cannot start CLI'); }
+      } catch (error) { finish('failed', error instanceof CliLookupError ? error.message : 'Cannot start CLI'); }
     });
   }
 }

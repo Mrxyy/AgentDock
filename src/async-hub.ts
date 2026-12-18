@@ -6,6 +6,7 @@ import { digest, Registry, type Agent, type Link } from './registry.js';
 import { advance, newTask, taskView, type Task } from './tasks.js';
 
 import { Managed } from './managed.js';
+import { cliReport } from './cli-discovery.js';
 import type { Launcher } from './cli-session.js';
 
 const SHELL = 'shell';
@@ -203,6 +204,7 @@ export class AsyncHub {
     if (!Object.hasOwn(schemas, method)) throw new Error('Unknown asynchronous method');
     const cmd = { method, input: schemas[method as Method].parse(input) } as Command;
     switch (cmd.method) {
+      case 'doctor': return { cli: cliReport(), login: 'not_checked', pairing: 'not_checked' };
       case 'help': return { instructions, tools: descriptions, mode: 'async' };
       case 'register':
         if (cmd.input.host === 't3') throw new Error('Use self bind in the original T3 Claude Code window');

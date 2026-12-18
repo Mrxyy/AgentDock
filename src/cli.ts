@@ -18,6 +18,7 @@ const output = (value: unknown) => console.log(JSON.stringify(value));
 const usage = `AgentDock ${VERSION} · async original-session messaging
   agentdock install [--project DIR]   Print snippets or create missing project configs
   agentdock mcp                        Start MCP; automatically manages local Hub
+  agentdock doctor                     Check Hub version and CLI discovery without starting sessions
   agentdock self check | self bind [NAME] | self connect NAME  From T3 Claude Code Bash only
   agentdock self call METHOD            Same JSON on stdin, no credential needed
   agentdock self call create_and_connect  JSON: requestId, absolute cwd, targets [{host,name?,model?}]
@@ -40,7 +41,20 @@ async function transport(needsT3: boolean, signal?: AbortSignal) {
   }
   signal?.throwIfAborted();
   const { rpc } = await import('./transport.js');
-  return { dir: paths.dir, call: (method: string, input: unknown) => {
+  const mismatch = health.version !== VERSION;
+  const nextAction = health.managed
+    ? 'Reload all AgentDock MCP clients at the same version. Preserve live sessions; after their owners finish and close them, allow 100 idle seconds before doctor.'
+    : 'Manual Hub: preserve live sessions. After their owners finish and close them, restart the Hub with the matching version.';
+  return { dir: paths.dir, call: async (method: string, input: unknown) => {
+    if (method === 'doctor') {
+      schemas.doctor.parse(input);
+      const report = mismatch ? { cli: null, nextAction } : await rpc(paths.socket, method, input, signal);
+      return { clientVersion: VERSION, hubVersion: health.version ?? null, managed: health.managed, busy: health.busy ?? null,
+        versionMatch: !mismatch, ...report };
+    }
+    if (method === 'create_and_connect' && mismatch) {
+      throw new Error(`HUB_VERSION_MISMATCH: client ${VERSION}, Hub ${health.version ?? 'unversioned'}. No CLI started. ${nextAction}`);
+    }
     if (!health.managedCli && (method === 'create_and_connect' || method === 'close_session' || (method === 'status' && (input as any)?.requestId))) {
       throw new Error('Upgrade AgentDock Hub: reload all MCP clients, then allow the old managed Hub 100 idle seconds. No CLI started.');
     }
@@ -132,10 +146,10 @@ async function mcp() {
   server.registerPrompt('agentdock-connect', { description: 'Bind or connect the current original conversation' }, async () => ({
     messages: [{ role: 'user' as const, content: { type: 'text' as const, text: guide } }]
   }));
-  // Never keep a pre-T3 managed Hub alive indefinitely during an upgrade.
-  if (!health.managedCli || health.t3Local !== true) return server.connect(new StdioServerTransport());
+  // Don't keep an older managed Hub alive during an upgrade. Live sessions still pin it.
+  if (!health.managedCli || health.t3Local !== true || health.version !== VERSION) return server.connect(new StdioServerTransport());
   const timer = setInterval(() => {
-    void hubHealth(paths.socket).then(h => { if (!h.managedCli || h.t3Local !== true) clearInterval(timer); }).catch(() => {});
+    void hubHealth(paths.socket).then(h => { if (!h.managedCli || h.t3Local !== true || h.version !== VERSION) clearInterval(timer); }).catch(() => {});
   }, 30000);
   timer.unref();
   server.server.onclose = () => clearInterval(timer);
@@ -170,7 +184,7 @@ async function main() {
   if (cmd === 'sha256' && a && args.length === 1) return console.log(createHash('sha256').update(readFileSync(a)).digest('hex'));
   let result;
   if (cmd === 'self') result = await self(args);
-  else if (cmd === 'list' && !args.length) result = await invoke('list', {});
+  else if ((cmd === 'list' || cmd === 'doctor') && !args.length) result = await invoke(cmd, {});
   else if (cmd === 'status' && args.length === 1) result = await invoke('status', { target: a });
   else if (cmd === 'status' && a === '--message' && args.length === 2) result = await invoke('status', { messageId: b });
   else if (cmd === 'register' && [2, 3].includes(args.length)) result = await invoke('register', { host: a, sessionId: b, name: c });

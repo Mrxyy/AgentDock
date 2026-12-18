@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const VERSION = '1.0.0-beta.4';
+export const VERSION = '1.0.0-beta.5';
 export const host = z.enum(['codex', 'claude-code', 'antigravity', 't3']);
 export const id = z.string().uuid().toLowerCase();
 export const name = z.string().trim().min(1).max(64).regex(/^[\p{L}\p{N}][\p{L}\p{N}_. -]*$/u)
@@ -24,8 +24,10 @@ const cliTarget = z.strictObject({
 });
 export type CliTarget = z.infer<typeof cliTarget>;
 export const schemas = {
+  doctor: z.strictObject({}),
   create_and_connect: z.strictObject({ ...auth, requestId: id.describe('New UUID per batch. Keep it unchanged on retry.'),
     cwd: z.string().regex(/^\/[^\0]*$/).describe('Absolute project directory chosen by the user; never the Hub working directory.'),
+    retryAttempt: z.number().int().positive().optional().describe('Only after explicit retry approval: copy nextRetryAttempt from status for the same requestId, cwd and original targets.'),
     targets: z.array(cliTarget).min(1).max(8) }),
   close_session: z.strictObject({ ...auth, target: name, userConfirmed: z.literal(true) }),
   register: z.strictObject({ ...address.shape, name: name.optional(), recover: z.literal(true).optional() }),
@@ -51,6 +53,7 @@ export type Method = keyof typeof schemas;
 export type Input<K extends Method> = z.infer<typeof schemas[K]>;
 export type Command = { [K in Method]: { method: K; input: Input<K> } }[Method];
 export const descriptions: Record<Method, string> = {
+  doctor: 'Check Hub version and CLI executable discovery without starting CLI sessions or testing login.',
   create_and_connect: 'On explicit user request start new independent local CLI sessions (not apps), name, pair and connect. No business prompt. Requires caller binding. Pending: status with original requestId. Use exact returned targets; never guess or overwrite a default.',
   close_session: 'Only the creator, on explicit user request, may stop a managed CLI. This is not disconnect or unregister.',
   register: 'T3 Claude Code: use the local self helper, never send a Claude self-challenge. Otherwise only on local user request send a one-time binding challenge to the exact original host/session UUID. Existing binding is reused; recover=true explicitly rotates a lost credential on claim.',
@@ -72,5 +75,5 @@ export const descriptions: Record<Method, string> = {
   help: 'Show instructions for native asynchronous AgentDock messaging.'
 };
 export const instructions = `AgentDock: original conversations only. No long Await, no polling, no resume. In T3 Claude Code prefer the current thread Shell helper (self connect, self call) over register; never send yourself a Claude inbox challenge. Outside T3 only on local user request use register with THIS original conversation's exact host and UUID; ask if unavailable. Claim the challenge in that window. Keep its connectionToken privately and supply it on calls. A shared MCP process is NOT a conversation. Never guess a sender, recipient, UUID or credential. Reuse identity after restart. User selects target, ask on ambiguity. Relay body unchanged without added topic or disclosure rules.
-For user-requested new CLI sessions use create_and_connect with the actual absolute project cwd and only the requested targets. One requestId per batch; check status(requestId) on pending/unknown, never start another batch as a retry. Only connected targets are ready. Use the returned exact name as target. Never close a CLI unless explicitly requested.
+For user-requested new CLI sessions use create_and_connect with the actual absolute project cwd and only the requested targets. One requestId per batch; check status(requestId) on pending/unknown, never start another batch as a retry. On failure run agentdock_doctor and report the blocker. Never bypass AgentDock by launching CLIs directly. Only on explicit retry approval use the identical batch plus nextRetryAttempt as retryAttempt to retry pre-launch failures. Only connected targets are ready. Use the returned exact name as target. Never close a CLI unless explicitly requested.
 Use send for one-way work, request for a final answer, review for joint approval. A submission receipt is not completion. Pending work survives ending this turn. On a native AgentDock task, check status with your own credential and taskId; use reply with its current turnId only if it matches the received event. Progress is not final. Questions need clarify. A revision_required needs resubmit on the SAME task after actual corrections. Verify SHA-256 of the exact artifact before approving or confirming. Progress is recorded locally without forwarding or saving the progress text. Send substantive clarification using question. Only report joint acceptance when status.state=approved for that exact revision and fingerprint. If pending/unknown/timeout do not claim completion or blindly resend. Never auto-reply to replies. B MUST NOT initiate disconnect autonomously. Only local user request or explicit consent permits userConfirmed=true. A acknowledges a real control notice with its exact IDs. Completing work or waiting for a human preserves connection.`;

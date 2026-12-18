@@ -4,6 +4,7 @@ import { lstatSync } from 'node:fs';
 import { sendToAntigravity, sidecarSocket } from './antigravity-relay.js';
 import { claudeSessions, privateInbox, resolveClaudeTarget, sendToClaude } from './claude-send.js';
 import { sendToT3 } from './t3.js';
+import { resolveCli } from './cli-discovery.js';
 import type { Address } from './protocol.js';
 
 const run = promisify(execFile);
@@ -27,7 +28,8 @@ export const deliver: Sender = async ({ host, sessionId }, body) => {
       return { status: 't3_submitted', hostMessageId };
     }
     if (host !== 'codex') throw new Error('Unsupported host');
-    const { stdout, stderr } = await run('codex', ['queue', '--thread', sessionId, '--message', body], { timeout: 15000 });
+    const { executable, PATH } = resolveCli('codex');
+    const { stdout, stderr } = await run(executable, ['queue', '--thread', sessionId, '--message', body], { timeout: 15000, env: { ...process.env, PATH } });
     const match = /Queued message ([\da-f-]+) for thread ([\da-f-]+)\b/i.exec(`${stdout}\n${stderr}`);
     if (match?.[2]?.toLowerCase() === sessionId) return { status: 'queued', hostMessageId: match[1] };
   } catch (error) {

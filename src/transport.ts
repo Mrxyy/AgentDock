@@ -3,6 +3,7 @@ import { chmodSync } from 'node:fs';
 import { ZodError } from 'zod';
 import type { AsyncHub } from './async-hub.js';
 import { locations } from './paths.js';
+import { VERSION } from './protocol.js';
 import type { Sender } from './adapters.js';
 
 export async function startHub(options: { idleTimeoutMs?: number; home: string; sender?: Sender }) {
@@ -19,7 +20,7 @@ export async function startHub(options: { idleTimeoutMs?: number; home: string; 
     lastActivity = Date.now(); active++;
     try {
       if (req.method === 'GET' && req.url === '/health') {
-        res.end(JSON.stringify({ service: 'agentdock', protocol: 7, asyncTasks: 1, t3Local: true, managedCli: true, pid: process.pid, managed: options.idleTimeoutMs !== undefined })); return;
+        res.end(JSON.stringify({ service: 'agentdock', protocol: 7, version: VERSION, busy: hub.busy, asyncTasks: 1, t3Local: true, managedCli: true, pid: process.pid, managed: options.idleTimeoutMs !== undefined })); return;
       }
       if (req.method !== 'POST' || req.url !== '/rpc' || req.headers.host !== 'localhost' || req.headers['content-type'] !== 'application/json') return void res.writeHead(404).end('{}');
       let size = 0;

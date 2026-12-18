@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { resolveCli } from './cli-discovery.js';
 import { randomUUID } from 'node:crypto';
 import { lstatSync } from 'node:fs';
 import { createConnection } from 'node:net';
@@ -57,7 +58,8 @@ export async function claudeSessions() {
   if (!process.getuid) throw new Error('仅支持 macOS / Linux 本地 Claude Code。');
   let rows: unknown;
   try {
-    const { stdout } = await run('claude', ['agents', '--json'], { timeout: 10000 });
+    const { executable, PATH } = resolveCli('claude-code');
+    const { stdout } = await run(executable, ['agents', '--json'], { timeout: 10000, env: { ...process.env, PATH } });
     rows = JSON.parse(stdout);
   } catch { throw new Error('无法获取 claude agents --json，请检查 Claude Code CLI 版本和 PATH。未发送。'); }
   return rows;

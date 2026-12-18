@@ -1,15 +1,15 @@
-# AgentDock 1.0.0-beta.4 本机安装
+# AgentDock 1.0.0-beta.5 本机安装
 
 要求 Node ≥ 22.13、macOS 或 Linux、本机私有 Unix socket。Node 23 部分版本可能输出内置 SQLite 实验性警告。无需数据库服务或第三方模型 API。
 
 ## 安装方式
 
-推荐直接使用 [README 中的 npx 配置](../README.md#接入与使用)。如果需要打印 Sidecar 配置，可执行 `npx -y agentdock-local@1.0.0-beta.4 antigravity-sidecar-config`。
+推荐直接使用 [README 中的 npx 配置](../README.md#接入与使用)。如果需要打印 Sidecar 配置，可执行 `npx -y agentdock-local@1.0.0-beta.5 antigravity-sidecar-config`。
 
 也可手动安装：
 
 - 源码：在 `agentdock` 项目目录 `npm ci && npm run build`，以下以 `node dist/cli.js` 表示命令。
-- 本地 npm 包：在独立目录执行 `npm install --ignore-scripts /absolute/path/agentdock-local-1.0.0-beta.4.tgz`，改用 `./node_modules/.bin/agentdock`。不要移动已被客户端引用的 Node 与安装目录。
+- 本地 npm 包：在独立目录执行 `npm install --ignore-scripts /absolute/path/agentdock-local-1.0.0-beta.5.tgz`，改用 `./node_modules/.bin/agentdock`。不要移动已被客户端引用的 Node 与安装目录。
 
 `node dist/cli.js install` 只打印三端配置。`node dist/cli.js install --project /absolute/project` 仅在指定项目中创建 Claude 的 `.mcp.json`、Codex 的 `.codex/config.toml` 和反重力的 `.agents/plugins/agentdock/`。已有不同配置时拒绝覆盖，请手动合并打印出的片段。客户端需允许项目配置并重新加载。可用 `antigravity-setup --project /absolute/project` 单独安装反重力项目插件。
 
@@ -23,10 +23,12 @@
 
 ## 创建并连接 CLI 会话
 
-升级到 1.0.0-beta.4 后请重新加载所有 AgentDock MCP。旧受管 Hub 需要约 100 秒空闲才能退出；不要删除数据库、杀掉其他会话或并行启动第二个 Hub。旧版本的身份及默认连接继续保留。
+本地构建 1.0.0-beta.5：先运行 `node dist/cli.js doctor` 或 `agentdock_doctor`。`versionMatch: false` 表示客户端与 Hub 不一致（旧 Hub 没有版本字段时返回 `hubVersion: null`）。此时不新建 CLI，也不把客户端查到的路径当作 Hub 结果；已有会话仍可收发、查状态。重载所有 MCP 到同一版本，等任务完成并由创建者按用户要求关闭托管 CLI。`managed: true` 时留出约 100 秒空闲，再诊断；`managed: false` 时需手动重启前台 Hub。不要删除数据库、强制结束会话或并行启动第二个 Hub。重启不恢复原 CLI 进程。
+
+`doctor` 在版本匹配时返回 Hub 找到的可执行文件路径。`found` 只表示文件可执行，不验证登录、模型额度或 MCP 配对。每次启动重新查找，优先使用绝对 PATH 目录，补查 `~/.local/bin`、`~/.bun/bin`、`~/.npm-global/bin`、`~/.volta/bin`、Node 所在目录、Homebrew 和系统目录，不读取 Shell 配置。安装到这些位置后无需再重启新版 Hub。
 
 - 发起端使用当前原会话的绑定。T3 中使用 `self call create_and_connect`，自动校验并绑定本窗口。其他客户端先在发起会话注册，之后使用 `agentdock_create_and_connect`，附上该会话自己的 `connectionToken`。目标不用手动注册。
-- 在启动 Hub 的环境中，所需官方 CLI 应能从 PATH 运行并已登录。Codex 使用 `codex app-server --listen stdio://` 独立子进程，不连接桌面 daemon；Claude Code 使用 `claude --print` 的双向 Stream JSON；Antigravity 使用 `agy` Stream JSON。`agy` 需已配置同名 `agentdock` MCP（用 `agy mcp list` 确认），并继承同一个 `AGENTDOCK_HOME`。CLI 不依赖 Sidecar。使用正常的本机登录配置，Hub 不转发宿主的 API 密钥。
+- 所需官方 CLI 应能被 Hub 找到并已登录。Codex 使用 `codex app-server --listen stdio://` 独立子进程，不连接桌面 daemon；Claude Code 使用 `claude --print` 的双向 Stream JSON；Antigravity 使用 `agy` Stream JSON。`agy` 需已配置同名 `agentdock` MCP（用 `agy mcp list` 确认），并继承同一个 `AGENTDOCK_HOME`。CLI 不依赖 Sidecar。使用正常的本机登录配置，Hub 不转发宿主的 API 密钥。
 - 只在用户选定、可信的项目目录创建。会话使用各 CLI 的权限与项目配置；只对配对、状态、回信及断开通知确认配置进程级工具授权，不自动批准文件修改或命令。需要交互审批的工作可能无法在后台完成。初始化也可能消耗模型额度。
 
 创建参数示例（T3 的 `self call` 通过 stdin 传入下列 JSON，其他 MCP 调用另带本人凭据）。每批生成一个新 UUID，使用实际项目绝对路径。每个目标可选 `name`、`model`，同一种 CLI 可以多次出现。
@@ -40,6 +42,8 @@
 ```
 
 响应 `connections` 按输入顺序列出名称及结果。只有 `connected` 表示原生会话完成认领、初始化和连接。`starting` / `pairing` 时用原 `requestId` 查 `agentdock_status`；超过 15 秒先返回进度，初始化最长 5 分钟。`failed` / `unknown` 时先核对，不要整批重建。相同调用者、参数和请求号只返回已有记录，不重放。单个新目标仅在没有默认连接时设为默认；多个目标用返回的准确名字作为 `target`，个人状态下的 `additionalConnections` 列出附加连接。
+
+若出现 `CLI_NOT_FOUND`、`CLI_NOT_EXECUTABLE` 或 `CLI_SPAWN_FAILED`，先检查 `doctor` 和安装、权限、解释器。只有用户同意重试且状态给出 `nextRetryAttempt` 时，原创建者才可用**原 requestId、cwd 和完整原 targets** 再调用 `create_and_connect`，增加 `retryAttempt` 字段并填入该数字。只重试确认未启动且名称仍可用的项；同一轮重复调用不会再次启动。没有该数字时不要重试、另开批次或绕过 AgentDock。
 
 任务仍用 `send`、`request` 或 `review`。`cli_submitted` 仅表示写入原 CLI，不表示完成。任务结束不关闭会话；进程空闲时无需模型心跳。有托管 CLI 时 Hub 不因空闲退出。`pause` 暂停收件；`disconnect` 仍需用户同意和对方确认。若还需移除默认连接，请先完成断开确认再关闭。仅创建者可在用户明确要求后调用 `agentdock_close_session`（`target` 和 `userConfirmed: true`），只停止该空闲进程，不注销身份。进程退出或 Hub 重启后原绑定保留，状态为 `offline` 或 `closed`；不会自动恢复、新建替身或切换到桌面端。
 

@@ -38,6 +38,7 @@ export class Registry {
         requestId TEXT, slot INTEGER, owner TEXT NOT NULL, digest TEXT NOT NULL, host TEXT NOT NULL,
         name TEXT NOT NULL, sessionId TEXT, state TEXT NOT NULL, detail TEXT, connectionId TEXT,
         PRIMARY KEY(requestId,slot), UNIQUE(host,sessionId));
+      CREATE TABLE IF NOT EXISTS cli_retries (requestId TEXT PRIMARY KEY, attempt INTEGER NOT NULL);
       CREATE UNIQUE INDEX IF NOT EXISTS cli_reservations ON cli_sessions(name) WHERE state IN ('starting','pairing');
       DELETE FROM challenges WHERE EXISTS (SELECT 1 FROM cli_sessions AS s WHERE s.state='pairing' AND s.host=challenges.host AND s.sessionId=challenges.sessionId AND s.name=challenges.name);
       UPDATE cli_sessions SET state='offline',detail='Hub restarted; original CLI unavailable' WHERE state IN ('starting','pairing','connected','disconnected');

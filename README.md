@@ -55,7 +55,7 @@
   "mcpServers": {
     "agentdock": {
       "command": "npx",
-      "args": ["-y", "agentdock-local@1.0.0-beta.4", "mcp"]
+      "args": ["-y", "agentdock-local@1.0.0-beta.5", "mcp"]
     }
   }
 }
@@ -66,7 +66,7 @@
 ```toml
 [mcp_servers.agentdock]
 command = "npx"
-args = ["-y", "agentdock-local@1.0.0-beta.4", "mcp"]
+args = ["-y", "agentdock-local@1.0.0-beta.5", "mcp"]
 ```
 
 ### 2. 重新加载 MCP
@@ -84,7 +84,7 @@ npm run build
 node dist/cli.js install
 ```
 
-最后一条命令只打印配置。要运行本地源码，请用输出中的配置替换上面的 `npx` 配置。
+最后一条命令只打印配置。要运行本地源码，请用输出中的配置替换上面的 `npx` 配置。自本地版 `1.0.0-beta.5` 起，使用 `node dist/cli.js doctor` 或 `agentdock_doctor` 检查 Hub 版本和 CLI 路径。若版本不一致或批量启动部分失败，请按[升级与重试说明](docs/DELIVERY.md#创建并连接-cli-会话)处理，不要整批重建。
 
 </details>
 
